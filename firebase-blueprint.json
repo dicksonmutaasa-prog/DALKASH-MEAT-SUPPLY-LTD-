@@ -1,0 +1,347 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered staff or customer profile with RBAC role.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string", "description": "Tanzania phone number (+255...)" },
+        "businessName": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "BUSINESS_MANAGER", "SALES_OFFICER", "STOREKEEPER", "ACCOUNTANT", "DELIVERY_MANAGER", "DRIVER", "CUSTOMER"] },
+        "customerCategory": { "type": "string", "enum": ["BUTCHERY", "HOTEL", "RESTAURANT", "SUPERMARKET", "MEAT_TRADER", "INDIVIDUAL", "INSTITUTION"] },
+        "region": { "type": "string" },
+        "district": { "type": "string" },
+        "streetAddress": { "type": "string" },
+        "preferredLang": { "type": "string", "enum": ["en", "sw"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "email", "role", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Privileged admin marker document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "grantedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Meat product in catalog with wholesale and retail pricing per kg.",
+      "type": "object",
+      "properties": {
+        "catalogScope": { "type": "string", "enum": ["DALKASH"] },
+        "name": { "type": "string" },
+        "nameSw": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "wholesalePriceTzs": { "type": "integer" },
+        "retailPriceTzs": { "type": "integer" },
+        "stockKg": { "type": "number" },
+        "minStockKg": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "LOW_STOCK", "OUT_OF_STOCK", "INACTIVE"] },
+        "demoFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["catalogScope", "name", "category", "wholesalePriceTzs", "retailPriceTzs", "stockKg", "minStockKg", "status", "createdAt", "updatedAt"]
+    },
+    "PriceHistory": {
+      "title": "PriceHistory",
+      "description": "Historical wholesale and retail price changes per product.",
+      "type": "object",
+      "properties": {
+        "catalogScope": { "type": "string", "enum": ["DALKASH"] },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "previousWholesaleTzs": { "type": "integer" },
+        "previousRetailTzs": { "type": "integer" },
+        "wholesalePriceTzs": { "type": "integer" },
+        "retailPriceTzs": { "type": "integer" },
+        "reason": { "type": "string" },
+        "changedByUid": { "type": "string" },
+        "changedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["catalogScope", "productId", "productName", "wholesalePriceTzs", "retailPriceTzs", "changedByUid", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Registered business or individual customer record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "businessName": { "type": "string" },
+        "phone": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "region": { "type": "string" },
+        "district": { "type": "string" },
+        "streetAddress": { "type": "string" },
+        "category": { "type": "string", "enum": ["BUTCHERY", "HOTEL", "RESTAURANT", "SUPERMARKET", "MEAT_TRADER", "INDIVIDUAL", "INSTITUTION"] },
+        "totalOrdersCount": { "type": "integer" },
+        "totalSpentTzs": { "type": "integer" },
+        "outstandingBalanceTzs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "phone", "region", "district", "category", "createdAt", "updatedAt"]
+    },
+    "InventoryRecord": {
+      "title": "InventoryRecord",
+      "description": "Aggregated stock ledger summary per product.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "openingKg": { "type": "number" },
+        "receivedKg": { "type": "number" },
+        "soldKg": { "type": "number" },
+        "transferredKg": { "type": "number" },
+        "adjustedKg": { "type": "number" },
+        "damagedKg": { "type": "number" },
+        "wastageKg": { "type": "number" },
+        "closingKg": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["productId", "productName", "openingKg", "receivedKg", "soldKg", "closingKg", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable stock movement audit log entry.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "type": { "type": "string", "enum": ["OPENING", "RECEIVED", "SALE", "TRANSFER", "ADJUSTMENT", "DAMAGED", "WASTAGE"] },
+        "quantityKg": { "type": "number" },
+        "previousStockKg": { "type": "number" },
+        "newStockKg": { "type": "number" },
+        "referenceOrderId": { "type": "string" },
+        "notes": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["productId", "productName", "type", "quantityKg", "previousStockKg", "newStockKg", "recordedByUid", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer meat order.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string" },
+        "userId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerCategory": { "type": "string" },
+        "fulfillmentType": { "type": "string", "enum": ["DELIVERY", "COLLECTION"] },
+        "region": { "type": "string" },
+        "district": { "type": "string" },
+        "streetAddress": { "type": "string" },
+        "deliveryFeeTzs": { "type": "integer" },
+        "subtotalTzs": { "type": "integer" },
+        "totalTzs": { "type": "integer" },
+        "totalKg": { "type": "number" },
+        "paidTzs": { "type": "integer" },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PENDING_VERIFICATION", "PARTIAL", "PAID"] },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "PROCESSING", "READY_FOR_COLLECTION", "DISPATCHED", "DELIVERED", "CANCELLED"] },
+        "priceTier": { "type": "string", "enum": ["RETAIL", "WHOLESALE"] },
+        "notes": { "type": "string" },
+        "assignedDriverId": { "type": "string" },
+        "assignedDriverName": { "type": "string" },
+        "assignedVehicleReg": { "type": "string" },
+        "stockDeducted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["orderNumber", "userId", "customerName", "customerPhone", "fulfillmentType", "totalTzs", "totalKg", "paidTzs", "paymentStatus", "status", "priceTier", "stockDeducted", "createdAt", "updatedAt"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "Line item inside an order subcollection.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "quantityKg": { "type": "number" },
+        "pricePerKgTzs": { "type": "integer" },
+        "lineTotalTzs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["orderId", "userId", "productId", "productName", "quantityKg", "pricePerKgTzs", "lineTotalTzs", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer payment record requiring explicit verification before confirmation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "method": { "type": "string", "enum": ["CASH", "MPESA", "AIRTEL_MONEY", "TIGO_PESA", "HALOPESA", "BANK_TRANSFER"] },
+        "reference": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "balanceAfterTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING_VERIFICATION", "CONFIRMED", "REJECTED"] },
+        "notes": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "confirmedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "orderId", "orderNumber", "customerName", "method", "reference", "amountTzs", "balanceAfterTzs", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Registered delivery driver.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "licenseNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["AVAILABLE", "ON_DELIVERY", "INACTIVE"] },
+        "assignedUserId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["fullName", "phone", "status", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Delivery vehicle or refrigerated truck.",
+      "type": "object",
+      "properties": {
+        "registrationNumber": { "type": "string" },
+        "vehicleType": { "type": "string", "enum": ["REFRIGERATED_VAN", "PICKUP", "MOTORCYCLE", "TRUCK"] },
+        "capacityKg": { "type": "number" },
+        "status": { "type": "string", "enum": ["AVAILABLE", "IN_TRANSIT", "MAINTENANCE"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["registrationNumber", "vehicleType", "capacityKg", "status", "createdAt", "updatedAt"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Order dispatch and proof of delivery record.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "userId": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverPhone": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "vehicleReg": { "type": "string" },
+        "vehicleType": { "type": "string" },
+        "destinationRegion": { "type": "string" },
+        "destinationDistrict": { "type": "string" },
+        "destinationAddress": { "type": "string" },
+        "deliveryChargeTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ASSIGNED", "DISPATCHED", "IN_TRANSIT", "DELIVERED", "FAILED"] },
+        "proofOfDeliveryNote": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "dispatchedAt": { "type": "string", "format": "date-time" },
+        "deliveredAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["orderId", "orderNumber", "userId", "driverId", "driverName", "driverPhone", "vehicleReg", "destinationRegion", "destinationDistrict", "deliveryChargeTzs", "status", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operational business expense record.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["MEAT_PURCHASE", "TRANSPORT", "FUEL", "PACKAGING", "PAYROLL", "ELECTRICITY", "WATER", "OTHER"] },
+        "description": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "vendorName": { "type": "string" },
+        "receiptRef": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["category", "description", "amountTzs", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "ReportSnapshot": {
+      "title": "ReportSnapshot",
+      "description": "Saved business report metadata snapshot.",
+      "type": "object",
+      "properties": {
+        "reportType": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "totalSalesTzs": { "type": "integer" },
+        "totalExpensesTzs": { "type": "integer" },
+        "netProfitTzs": { "type": "integer" },
+        "generatedByUid": { "type": "string" },
+        "generatedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["reportType", "periodLabel", "totalSalesTzs", "totalExpensesTzs", "netProfitTzs", "generatedByUid", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "System or business alert notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["ORDER", "PAYMENT", "DELIVERY", "LOW_STOCK", "DEBT", "SYSTEM"] },
+        "relatedId": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "title", "message", "type", "readFlag", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["actorUid", "action", "entityType", "entityId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles and RBAC roles." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Admin role grants." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Meat products catalog." },
+    "/prices/{priceId}": { "schema": { "$ref": "#/entities/PriceHistory" }, "description": "Price change history." },
+    "/customers/{customerId}": { "schema": { "$ref": "#/entities/Customer" }, "description": "Customer directory." },
+    "/inventory/{inventoryId}": { "schema": { "$ref": "#/entities/InventoryRecord" }, "description": "Aggregated stock balances per product." },
+    "/stock_movements/{movementId}": { "schema": { "$ref": "#/entities/StockMovement" }, "description": "Audit log of stock changes." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Customer meat orders." },
+    "/orders/{orderId}/items/{itemId}": { "schema": { "$ref": "#/entities/OrderItem" }, "description": "Order line items." },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/Payment" }, "description": "Payments awaiting/with verification." },
+    "/drivers/{driverId}": { "schema": { "$ref": "#/entities/Driver" }, "description": "Registered delivery drivers." },
+    "/vehicles/{vehicleId}": { "schema": { "$ref": "#/entities/Vehicle" }, "description": "Registered delivery vehicles." },
+    "/deliveries/{deliveryId}": { "schema": { "$ref": "#/entities/Delivery" }, "description": "Delivery dispatch & proof of delivery." },
+    "/expenses/{expenseId}": { "schema": { "$ref": "#/entities/Expense" }, "description": "Business operational expenses." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/ReportSnapshot" }, "description": "Saved financial & operational report snapshots." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Order, stock, and payment alerts." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable security & business audit logs." }
+  }
+}
