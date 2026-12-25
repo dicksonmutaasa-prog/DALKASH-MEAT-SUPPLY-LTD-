@@ -57,6 +57,8 @@ jobs:
         run: |
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json not found and GOOGLE_SERVICES_JSON_BASE64 secret is not set. Building without Firebase Google Services config; add GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets for live Firebase/Google Sign-In."
           fi
 
       - name: Resolve Gradle command
@@ -166,6 +168,9 @@ jobs:
         run: |
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is required for release builds. Commit it or set the GOOGLE_SERVICES_JSON_BASE64 GitHub Secret."
+            exit 1
           fi
 
       - name: Resolve Gradle command
