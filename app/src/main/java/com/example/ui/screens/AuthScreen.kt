@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,15 +46,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.AppStrings
 import com.example.data.GoogleSignInButton
 import com.example.data.attemptAutoSignIn
+import com.example.data.findActivity
 import com.example.ui.theme.Charcoal
 import com.example.ui.theme.CrimsonDark
 import com.example.ui.theme.CrimsonPrimary
@@ -65,11 +69,22 @@ fun AuthScreen(
     initialErrorMessage: String? = null
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var lang by remember { mutableStateOf("en") }
     var errorMsg by remember(initialErrorMessage) { mutableStateOf(initialErrorMessage) }
     val s = remember(lang) { AppStrings(lang) }
+
+    DisposableEffect(view) {
+        val window = context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevLightStatus = controller?.isAppearanceLightStatusBars ?: true
+        controller?.isAppearanceLightStatusBars = false
+        onDispose {
+            controller?.isAppearanceLightStatusBars = prevLightStatus
+        }
+    }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -136,12 +151,12 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(Modifier.height(64.dp))
+            Spacer(Modifier.height(24.dp))
 
             Box(
                 modifier = Modifier
-                    .size(86.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .size(74.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(CrimsonPrimary),
                 contentAlignment = Alignment.Center
             ) {
@@ -153,7 +168,7 @@ fun AuthScreen(
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = "DALKASH",
                 style = MaterialTheme.typography.displayLarge,
@@ -164,14 +179,14 @@ fun AuthScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 color = PrimeGold
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = s.tagline,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.85f)
             )
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(20.dp))
 
             Surface(
                 modifier = Modifier
@@ -181,7 +196,7 @@ fun AuthScreen(
                 shape = MaterialTheme.shapes.extraLarge,
                 shadowElevation = 8.dp
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         text = if (s.isSw) "Karibu kwenye Mfumo" else "Welcome Back",
                         style = MaterialTheme.typography.titleLarge,
