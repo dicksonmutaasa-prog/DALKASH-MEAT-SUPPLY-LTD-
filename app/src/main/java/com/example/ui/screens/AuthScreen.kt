@@ -61,13 +61,14 @@ import com.example.ui.theme.PrimeGold
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    initialErrorMessage: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var lang by remember { mutableStateOf("en") }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember(initialErrorMessage) { mutableStateOf(initialErrorMessage) }
     val s = remember(lang) { AppStrings(lang) }
 
     LaunchedEffect(Unit) {
