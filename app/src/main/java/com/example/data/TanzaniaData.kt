@@ -41,6 +41,62 @@ object TanzaniaData {
     fun districtsFor(region: String): List<String> =
         regionsAndDistricts[region] ?: listOf("Ilala")
 
+    val darAreasByDistrict: Map<String, List<String>> = linkedMapOf(
+        "Ilala" to listOf(
+            "Kariakoo", "Upanga", "Kisutu", "Posta", "Buguruni",
+            "Vingunguti", "Tabata", "Segerea", "Kiwalani", "Ukonga", "Gongo la Mboto"
+        ),
+        "Kinondoni" to listOf(
+            "Masaki", "Oysterbay", "Mikocheni", "Msasani", "Mwenge",
+            "Kijitonyama", "Sinza", "Magomeni", "Kawe", "Mbezi Beach", "Kunduchi"
+        ),
+        "Temeke" to listOf(
+            "Chang'ombe", "Kurasini", "Temeke Mwisho", "Tandika",
+            "Mbagala", "Yombo Vituka", "Azimio", "Mtoni"
+        ),
+        "Ubungo" to listOf(
+            "Ubungo", "Manzese", "Mabibo", "Makuburi",
+            "Kimara", "Mbezi Luis", "Kibamba", "Goba"
+        ),
+        "Kigamboni" to listOf(
+            "Kigamboni Ferry", "Mji Mwema", "Kijichi",
+            "Kibada", "Gezaulole", "Vijibweni", "Somangila"
+        )
+    )
+
+    private val darOuterAreas = setOf(
+        "Gongo la Mboto", "Ukonga", "Kunduchi", "Mbezi Beach",
+        "Mbagala", "Mbezi Luis", "Kibamba", "Goba", "Gezaulole", "Somangila"
+    )
+
+    private val darCoreAreas = setOf(
+        "Kariakoo", "Upanga", "Kisutu", "Posta", "Buguruni",
+        "Vingunguti", "Chang'ombe", "Kurasini", "Magomeni"
+    )
+
+    fun areasForDarDistrict(district: String): List<String> =
+        darAreasByDistrict[district].orEmpty()
+
+    fun deliveryFeeTzs(region: String, district: String, area: String? = null): Long {
+        if (region != "Dar es Salaam") return 25_000L
+        val cleanArea = area?.trim().orEmpty()
+        return when {
+            cleanArea in darCoreAreas -> 7_000L
+            cleanArea in darOuterAreas -> 14_000L
+            district == "Kigamboni" -> 12_000L
+            district == "Ilala" -> 8_000L
+            district in listOf("Kinondoni", "Temeke", "Ubungo") -> 10_000L
+            else -> 10_000L
+        }
+    }
+
+    val deliveryWindows: List<Pair<String, String>> = listOf(
+        "Morning (07:00–10:00)" to "Asubuhi (07:00–10:00)",
+        "Midday (10:00–13:00)" to "Mchana (10:00–13:00)",
+        "Afternoon (13:00–17:00)" to "Alasiri (13:00–17:00)",
+        "Next Day" to "Kesho"
+    )
+
     fun normalizeTzPhone(input: String): String {
         val digits = input.filter { it.isDigit() }
         return when {

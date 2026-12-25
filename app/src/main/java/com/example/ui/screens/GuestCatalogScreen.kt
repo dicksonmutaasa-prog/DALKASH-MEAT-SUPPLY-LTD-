@@ -192,7 +192,10 @@ fun GuestCatalogScreen(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.Calculate, contentDescription = null) },
-                    label = { Text(if (s.isSw) "Kikokotoo" else "Calculator") },
+                    label = {
+                        val base = if (s.isSw) "Kikapu" else "Cart"
+                        Text(if (estimateItems.isEmpty()) base else "$base (${estimateItems.size})")
+                    },
                     modifier = Modifier.testTag("guest_tab_calculator")
                 )
                 NavigationBarItem(
@@ -376,12 +379,7 @@ private fun GuestCalculatorTab(
     var expanded by remember { mutableStateOf(false) }
     var kgText by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
-    var deliveryText by remember { mutableStateOf("0") }
     var errorText by remember { mutableStateOf<String?>(null) }
-
-    val subtotal = items.sumOf { it.lineTotal }
-    val deliveryFee = deliveryText.filter { it.isDigit() }.toLongOrNull() ?: 0L
-    val grandTotal = subtotal + deliveryFee
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -558,52 +556,10 @@ private fun GuestCalculatorTab(
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = deliveryText,
-                            onValueChange = { deliveryText = it.filter { ch -> ch.isDigit() } },
-                            label = { Text(if (s.isSw) "Gharama ya Usafiri (TZS)" else "Delivery Charge (TZS)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("calc_delivery_input")
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(s.subtotal, style = MaterialTheme.typography.bodyMedium)
-                            Text(formatTzs(subtotal), style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(s.total, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(
-                                formatTzs(grandTotal),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Text(
-                            text = if (s.isSw) "Gusa bidhaa yoyote kuiondoa kwenye orodha." else "Tap any item above to remove it from the estimate.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
+                GuestCheckoutSection(
+                    s = s,
+                    items = items.map { GuestOrderLine(it.id, it.name, it.kg, it.pricePerKg) }
+                )
             }
         }
     }
