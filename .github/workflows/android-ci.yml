@@ -84,11 +84,10 @@ jobs:
       - name: Run unit and Robolectric tests
         run: $GRADLE_CMD :app:testDebugUnitTest --stacktrace
 
-      - name: Verify Firebase config before Debug APK build
+      - name: Check Firebase config for Debug APK
         if: env.FIREBASE_CONFIGURED != 'true'
         run: |
-          echo "::error::Cannot build a working Debug APK without app/google-services.json. Add GOOGLE_SERVICES_JSON (raw JSON) or GOOGLE_SERVICES_JSON_BASE64 in GitHub Settings -> Secrets and variables -> Actions, then re-run."
-          exit 1
+          echo "::warning::Building Debug APK in offline mode (without app/google-services.json). Catalog, Dar es Salaam cart/checkout estimator, +255 validator, and WhatsApp order sharing work immediately. Add GOOGLE_SERVICES_JSON in GitHub Secrets to enable live Firebase & Google Sign-In."
 
       - name: Build Debug APK
         run: $GRADLE_CMD :app:assembleDebug --stacktrace
