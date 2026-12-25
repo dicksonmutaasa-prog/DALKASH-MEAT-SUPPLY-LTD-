@@ -362,7 +362,8 @@ fun MainAppShell(currentUserId: String) {
                             onAddProduct = vm::addProduct,
                             onUpdateProduct = vm::updateProduct,
                             onUpdatePrices = vm::updatePrices,
-                            onLoadDemoCatalog = vm::loadDemoCatalog
+                            onLoadDemoCatalog = vm::loadDemoCatalog,
+                            onAddAdditionalFour = vm::addAdditionalFourProducts
                         )
                         AppTab.ORDERS -> OrdersManagementScreen(
                             ordersState = ordersState,

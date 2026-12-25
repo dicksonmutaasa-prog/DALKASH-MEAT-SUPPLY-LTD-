@@ -329,6 +329,91 @@ class DalkashRepository(
         writeAudit(uid, "UPDATE_PRICE", "product", product.id, "${product.name}: W ${formatTzs(newWholesaleTzs)} / R ${formatTzs(newRetailTzs)}")
     }
 
+    private data class CatalogSeedEntry(
+        val nameEn: String,
+        val nameSw: String,
+        val category: String,
+        val description: String,
+        val imageKey: String,
+        val wholesaleTzs: Long,
+        val retailTzs: Long,
+        val stockKg: Double,
+        val minStockKg: Double
+    )
+
+    private val additionalFourProductSeeds = listOf(
+        CatalogSeedEntry(
+            nameEn = "Beef Intestine",
+            nameSw = "Utumbo wa Ng'ombe",
+            category = "Offal",
+            description = "Freshly cleaned and inspected beef intestine (utumbo wa ng'ombe), ideal for traditional stews, restaurants, and daily butchery retail.",
+            imageKey = "beef_intestine",
+            wholesaleTzs = 7_000L,
+            retailTzs = 9_000L,
+            stockKg = 60.0,
+            minStockKg = 15.0
+        ),
+        CatalogSeedEntry(
+            nameEn = "NUNDU – Beef Nundu",
+            nameSw = "Nundu ya Ng'ombe",
+            category = "Beef Cuts",
+            description = "Richly marbled beef hump fat deposit (nundu) prized for nyama choma, grilling, pilau, and slow-cooked dishes.",
+            imageKey = "beef_nundu",
+            wholesaleTzs = 11_000L,
+            retailTzs = 13_500L,
+            stockKg = 40.0,
+            minStockKg = 10.0
+        ),
+        CatalogSeedEntry(
+            nameEn = "Beef Leg",
+            nameSw = "Mguu wa Ng'ombe",
+            category = "Bones",
+            description = "Cleanly cut beef leg (mguu wa ng'ombe) rich in marrow and collagen for kongoro, hearty soups, hotels, and catering.",
+            imageKey = "beef_leg",
+            wholesaleTzs = 6_500L,
+            retailTzs = 8_500L,
+            stockKg = 50.0,
+            minStockKg = 12.0
+        ),
+        CatalogSeedEntry(
+            nameEn = "Lamb Tail",
+            nameSw = "Mkia wa Kondoo",
+            category = "Other Meat Products",
+            description = "Fresh trimmed lamb tail (mkia wa kondoo) prized for roasting, nyama choma basting, rice dishes, and specialty grilling.",
+            imageKey = "lamb_tail",
+            wholesaleTzs = 15_000L,
+            retailTzs = 18_000L,
+            stockKg = 25.0,
+            minStockKg = 8.0
+        )
+    )
+
+    suspend fun addAdditionalFourProducts(): Result<Int> = runCatchingFirestore(OperationType.CREATE, "products") {
+        requireUid()
+        val existingNames = db.collection("products").get().await()
+            .documents
+            .mapNotNull { it.getString("name")?.trim()?.lowercase() }
+            .toSet()
+        var created = 0
+        for (seed in additionalFourProductSeeds) {
+            if (seed.nameEn.lowercase() in existingNames) continue
+            val res = addProduct(
+                name = seed.nameEn,
+                nameSw = seed.nameSw,
+                category = seed.category,
+                description = seed.description,
+                imageKey = seed.imageKey,
+                wholesalePriceTzs = seed.wholesaleTzs,
+                retailPriceTzs = seed.retailTzs,
+                stockKg = seed.stockKg,
+                minStockKg = seed.minStockKg,
+                demoFlag = false
+            )
+            if (res.isSuccess) created++
+        }
+        created
+    }
+
     suspend fun loadDemoMeatCatalog(): Result<Int> = runCatchingFirestore(OperationType.CREATE, "products") {
         val items = listOf(
             Triple("Beef Carcass (Halves)", "Mzoga wa Ng'ombe (Nusu)", listOf("Beef Carcass", "brisket_ribs", "11800", "13000", "320", "80")),
@@ -356,6 +441,21 @@ class DalkashRepository(
                 retailPriceTzs = meta[3].toLong(),
                 stockKg = meta[4].toDouble(),
                 minStockKg = meta[5].toDouble(),
+                demoFlag = true
+            )
+            if (res.isSuccess) created++
+        }
+        for (seed in additionalFourProductSeeds) {
+            val res = addProduct(
+                name = seed.nameEn,
+                nameSw = seed.nameSw,
+                category = seed.category,
+                description = seed.description,
+                imageKey = seed.imageKey,
+                wholesalePriceTzs = seed.wholesaleTzs,
+                retailPriceTzs = seed.retailTzs,
+                stockKg = seed.stockKg,
+                minStockKg = seed.minStockKg,
                 demoFlag = true
             )
             if (res.isSuccess) created++

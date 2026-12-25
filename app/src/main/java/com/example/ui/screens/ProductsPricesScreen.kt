@@ -79,6 +79,7 @@ fun ProductsPricesScreen(
     ) -> Unit,
     onUpdatePrices: (MeatProduct, Long, Long, String) -> Unit,
     onLoadDemoCatalog: () -> Unit,
+    onAddAdditionalFour: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -178,6 +179,43 @@ fun ProductsPricesScreen(
                                 )
                             }
                         } else {
+                            val requiredNames = setOf("beef intestine", "nundu – beef nundu", "beef leg", "lamb tail")
+                            val existingNames = products.map { it.name.trim().lowercase() }.toSet()
+                            val missingCount = requiredNames.count { it !in existingNames }
+                            if (missingCount > 0) {
+                                item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    if (strings.isSw) "Bidhaa 4 Mpya Zipo Tayari" else "4 Specialty Cuts Available",
+                                                    style = MaterialTheme.typography.titleSmall
+                                                )
+                                                Text(
+                                                    if (strings.isSw) "Utumbo, Nundu, Mguu & Mkia wa Kondoo (bila kufuta zilizopo)."
+                                                    else "Beef Intestine, NUNDU, Beef Leg & Lamb Tail (keeps existing products).",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            OutlinedButton(
+                                                onClick = onAddAdditionalFour,
+                                                modifier = Modifier.testTag("add_four_specialty_button")
+                                            ) {
+                                                Text(if (strings.isSw) "Ongeza ($missingCount)" else "Add ($missingCount)")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             items(products, key = { it.id }) { p ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth().clickable { editingProduct = p },
@@ -189,6 +227,9 @@ fun ProductsPricesScreen(
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(p.name, style = MaterialTheme.typography.titleSmall)
+                                            if (p.nameSw.isNotBlank()) {
+                                                Text(p.nameSw, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            }
                                             Text(p.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(
                                                 "W: ${formatTzs(p.wholesalePriceTzs)} • R: ${formatTzs(p.retailPriceTzs)}",
@@ -330,6 +371,12 @@ private fun ProductFormDialog(
     var retailText by remember { mutableStateOf(existing?.retailPriceTzs?.toString() ?: "") }
     var stockText by remember { mutableStateOf(existing?.stockKg?.toString() ?: "0") }
     var minStockText by remember { mutableStateOf(existing?.minStockKg?.toString() ?: "20") }
+    var selectedStatus by remember { mutableStateOf(existing?.let { ProductStatus.fromRaw(it.status) }) }
+
+    val photoStyles = listOf(
+        "steak", "brisket_ribs", "minced_offal", "hero_beef",
+        "beef_intestine", "beef_nundu", "beef_leg", "lamb_tail"
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -339,7 +386,7 @@ private fun ProductFormDialog(
                 item { OutlinedTextField(name, { name = it }, label = { Text("Product Name (EN)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(nameSw, { nameSw = it }, label = { Text("Jina (Kiswahili)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
                 item { DropdownSelector("Category", category, MEAT_CATEGORIES, { category = it }) }
-                item { DropdownSelector("Photo Style", imageKey, listOf("steak", "brisket_ribs", "minced_offal", "hero_beef"), { imageKey = it }) }
+                item { DropdownSelector("Photo Style", imageKey, photoStyles, { imageKey = it }) }
                 item { OutlinedTextField(desc, { desc = it }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth()) }
                 if (existing == null) {
                     item {
@@ -350,6 +397,19 @@ private fun ProductFormDialog(
                     }
                     item {
                         OutlinedTextField(stockText, { stockText = it }, label = { Text("Opening Stock (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    }
+                } else {
+                    item {
+                        DropdownSelector(
+                            label = if (strings.isSw) "Hali ya Upatikanaji" else "Availability Status",
+                            selected = selectedStatus?.let { if (strings.isSw) it.labelSw else it.labelEn } ?: ProductStatus.ACTIVE.labelEn,
+                            options = ProductStatus.entries.map { if (strings.isSw) it.labelSw else it.labelEn },
+                            onSelect = { label ->
+                                selectedStatus = ProductStatus.entries.firstOrNull {
+                                    it.labelEn == label || it.labelSw == label
+                                }
+                            }
+                        )
                     }
                 }
                 item {
@@ -366,7 +426,7 @@ private fun ProductFormDialog(
                         retailText.toLongOrNull() ?: 0L,
                         stockText.toDoubleOrNull() ?: 0.0,
                         minStockText.toDoubleOrNull() ?: 0.0,
-                        null
+                        selectedStatus
                     )
                 },
                 enabled = name.isNotBlank()

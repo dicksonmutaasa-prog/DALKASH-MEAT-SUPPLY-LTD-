@@ -332,6 +332,18 @@ class DalkashViewModel(
             .onFailure { _toast.emit(extractFirestoreMessage(it, "Failed to load demo catalog.")) }
     }
 
+    fun addAdditionalFourProducts() = launchBusy {
+        coreRepo.addAdditionalFourProducts()
+            .onSuccess { count ->
+                if (count > 0) {
+                    _toast.emit("Added $count new specialty products alongside existing catalogue.")
+                } else {
+                    _toast.emit("All 4 specialty products are already in the catalogue.")
+                }
+            }
+            .onFailure { _toast.emit(extractFirestoreMessage(it, "Failed to add additional products.")) }
+    }
+
     fun updateOrderStatus(order: MeatOrder, newStatus: OrderStatus) = launchBusy {
         coreRepo.advanceOrderStatus(order, newStatus)
             .onSuccess { _toast.emit("${order.orderNumber} updated to ${newStatus.labelEn}.") }

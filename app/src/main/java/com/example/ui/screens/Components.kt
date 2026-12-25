@@ -70,6 +70,10 @@ fun productDrawableRes(imageKey: String): Int = when (imageKey) {
     "brisket_ribs" -> R.drawable.img_cut_brisket_ribs
     "minced_offal" -> R.drawable.img_cut_minced_offal
     "hero_beef" -> R.drawable.img_hero_beef
+    "beef_intestine" -> R.drawable.img_beef_intestine
+    "beef_nundu" -> R.drawable.img_beef_nundu
+    "beef_leg" -> R.drawable.img_beef_leg
+    "lamb_tail" -> R.drawable.img_lamb_tail
     else -> R.drawable.img_cut_steak
 }
 
