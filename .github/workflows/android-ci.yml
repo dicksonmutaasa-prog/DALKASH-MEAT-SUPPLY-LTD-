@@ -32,6 +32,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Restore debug keystore
         env:
@@ -57,14 +59,21 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
           fi
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
+      - name: Resolve Gradle command
+        run: |
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Gradle wrapper files missing from checkout; using Gradle 9.3.1 installed by setup-gradle."
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
 
       - name: Run unit and Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: $GRADLE_CMD :app:testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: $GRADLE_CMD :app:assembleDebug --stacktrace
 
       - name: Upload unit test report
         if: always()
@@ -143,6 +152,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Decode upload keystore
         env:
@@ -157,15 +168,22 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
           fi
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
+      - name: Resolve Gradle command
+        run: |
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Gradle wrapper files missing from checkout; using Gradle 9.3.1 installed by setup-gradle."
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
 
       - name: Build Signed Release AAB & APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:bundleRelease :app:assembleRelease --stacktrace
+        run: $GRADLE_CMD :app:bundleRelease :app:assembleRelease --stacktrace
 
       - name: Upload Signed Release AAB
         uses: actions/upload-artifact@v4
