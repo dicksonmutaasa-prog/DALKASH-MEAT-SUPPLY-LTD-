@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,7 +68,9 @@ import com.example.ui.theme.PrimeGold
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
-    initialErrorMessage: String? = null
+    initialErrorMessage: String? = null,
+    firebaseConfigured: Boolean = true,
+    onBrowseGuest: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -246,14 +250,38 @@ fun AuthScreen(
                         }
                     }
 
-                    GoogleSignInButton(
-                        label = s.signInWithGoogle,
-                        onAuthSuccess = {
-                            errorMsg = null
-                            onAuthSuccess()
-                        },
-                        onAuthError = { errorMsg = it }
-                    )
+                    if (firebaseConfigured) {
+                        GoogleSignInButton(
+                            label = s.signInWithGoogle,
+                            onAuthSuccess = {
+                                errorMsg = null
+                                onAuthSuccess()
+                            },
+                            onAuthError = { errorMsg = it }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { onBrowseGuest(lang) },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("browse_guest_guide_button")
+                        ) {
+                            Text(if (s.isSw) "Angalia Mwongozo & Kikokotoo" else "Browse Catalog & Calculator")
+                        }
+                    } else {
+                        Button(
+                            onClick = { onBrowseGuest(lang) },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("browse_guest_guide_button")
+                        ) {
+                            Text(if (s.isSw) "Fungua Mwongozo & Kikokotoo (Bila Kuingia)" else "Open Catalog & Calculator (No Sign-In)")
+                        }
+                    }
 
                     Spacer(Modifier.height(12.dp))
                     Text(

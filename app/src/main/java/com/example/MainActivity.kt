@@ -7,10 +7,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.GuestCatalogScreen
 import com.example.ui.screens.MainAppShell
 import com.example.ui.theme.DalkashTheme
 import com.google.firebase.Firebase
@@ -45,6 +48,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DalkashAppRoot() {
     val context = LocalContext.current
+    var showGuestGuide by remember { mutableStateOf(false) }
+    var guestLang by remember { mutableStateOf("en") }
     val auth = remember(context) {
         try {
             if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
@@ -52,17 +57,37 @@ private fun DalkashAppRoot() {
             null
         }
     }
+    if (showGuestGuide) {
+        GuestCatalogScreen(
+            lang = guestLang,
+            onToggleLang = { guestLang = if (guestLang == "en") "sw" else "en" },
+            onBack = { showGuestGuide = false }
+        )
+        return
+    }
     if (auth == null) {
         AuthScreen(
             onAuthSuccess = {},
-            initialErrorMessage = "Firebase configuration (google-services.json) is missing in this build. Add GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets and rebuild to enable sign-in."
+            firebaseConfigured = false,
+            initialErrorMessage = "Cloud sign-in is unavailable in this build (google-services.json missing). Use the offline Catalog & Calculator below, or rebuild with GOOGLE_SERVICES_JSON set.",
+            onBrowseGuest = { selectedLang ->
+                guestLang = selectedLang
+                showGuestGuide = true
+            }
         )
         return
     }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(
+            onAuthSuccess = {},
+            firebaseConfigured = true,
+            onBrowseGuest = { selectedLang ->
+                guestLang = selectedLang
+                showGuestGuide = true
+            }
+        )
     } else {
         key(user.uid) {
             MainAppShell(currentUserId = user.uid)
