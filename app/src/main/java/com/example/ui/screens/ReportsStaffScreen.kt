@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.AppStrings
 import com.example.data.AuditLog
@@ -51,13 +52,15 @@ import com.example.data.MeatOrder
 import com.example.data.MeatProduct
 import com.example.data.OrderStatus
 import com.example.data.PaymentRecord
+import com.example.data.SalesPeriod
+import com.example.data.SalesReportEngine
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.UserRole
 import com.example.data.formatDateTime
 import com.example.data.formatKg
 import com.example.data.formatTzs
-import java.util.Calendar
+import com.example.data.toSalesRecordInput
 
 @Composable
 fun ReportsStaffScreen(
@@ -88,15 +91,12 @@ fun ReportsStaffScreen(
     val users = (usersState as? UiState.Success)?.data.orEmpty()
     val logs = (auditLogsState as? UiState.Success)?.data.orEmpty()
 
-    val validOrders = orders.filter { it.status != OrderStatus.CANCELLED.name }
+    val validOrders = remember(orders) { orders.filter { it.status != OrderStatus.CANCELLED.name } }
+    val salesRecords = remember(orders) { orders.map { it.toSalesRecordInput() } }
     val totalSales = validOrders.sumOf { it.totalTzs }
     val totalExpenses = expenses.sumOf { it.amountTzs }
 
-    val reportTypes = listOf(
-        "Daily Sales Report",
-        "Weekly Sales Report",
-        "Monthly Sales Report",
-        "Annual Sales Report",
+    val operationalReports = listOf(
         "Customer Report",
         "Product & Price Report",
         "Stock Report",
@@ -107,37 +107,7 @@ fun ReportsStaffScreen(
     )
 
     fun buildReport(type: String): Triple<List<String>, List<List<String>>, List<Pair<String, String>>> {
-        val now = Calendar.getInstance()
         return when (type) {
-            "Daily Sales Report" -> {
-                val list = validOrders.filter { o ->
-                    val d = o.createdAt?.toDate() ?: return@filter false
-                    val c = Calendar.getInstance().apply { time = d }
-                    c.get(Calendar.YEAR) == now.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
-                }
-                Triple(listOf("Order #", "Customer", "Weight", "Total"), list.map { listOf(it.orderNumber, it.customerName, formatKg(it.totalKg), formatTzs(it.totalTzs)) }, listOf("Daily Sales" to formatTzs(list.sumOf { it.totalTzs })))
-            }
-            "Weekly Sales Report" -> {
-                val weekAgo = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -7) }.timeInMillis
-                val list = validOrders.filter { (it.createdAt?.toDate()?.time ?: 0L) >= weekAgo }
-                Triple(listOf("Order #", "Customer", "Status", "Total"), list.map { listOf(it.orderNumber, it.customerName, it.status, formatTzs(it.totalTzs)) }, listOf("Weekly Sales" to formatTzs(list.sumOf { it.totalTzs })))
-            }
-            "Monthly Sales Report" -> {
-                val list = validOrders.filter { o ->
-                    val d = o.createdAt?.toDate() ?: return@filter false
-                    val c = Calendar.getInstance().apply { time = d }
-                    c.get(Calendar.YEAR) == now.get(Calendar.YEAR) && c.get(Calendar.MONTH) == now.get(Calendar.MONTH)
-                }
-                Triple(listOf("Order #", "Customer", "Location", "Total"), list.map { listOf(it.orderNumber, it.customerName, it.district, formatTzs(it.totalTzs)) }, listOf("Monthly Sales" to formatTzs(list.sumOf { it.totalTzs })))
-            }
-            "Annual Sales Report" -> {
-                val list = validOrders.filter { o ->
-                    val d = o.createdAt?.toDate() ?: return@filter false
-                    val c = Calendar.getInstance().apply { time = d }
-                    c.get(Calendar.YEAR) == now.get(Calendar.YEAR)
-                }
-                Triple(listOf("Order #", "Customer", "Payment", "Total"), list.map { listOf(it.orderNumber, it.customerName, it.paymentStatus, formatTzs(it.totalTzs)) }, listOf("Annual Sales" to formatTzs(list.sumOf { it.totalTzs })))
-            }
             "Customer Report" -> Triple(
                 listOf("Name", "Category", "Phone", "Location"),
                 customers.map { listOf(it.fullName, it.category, it.phone, "${it.district}, ${it.region}") },
@@ -184,9 +154,24 @@ fun ReportsStaffScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Reports") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Staff") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Audit") })
+            Tab(
+                selected = tab == 0,
+                onClick = { tab = 0 },
+                text = { Text(if (strings.isSw) "Ripoti" else "Reports") },
+                modifier = Modifier.testTag("reports_tab_reports")
+            )
+            Tab(
+                selected = tab == 1,
+                onClick = { tab = 1 },
+                text = { Text(if (strings.isSw) "Wafanyakazi" else "Staff") },
+                modifier = Modifier.testTag("reports_tab_staff")
+            )
+            Tab(
+                selected = tab == 2,
+                onClick = { tab = 2 },
+                text = { Text(if (strings.isSw) "Ukaguzi" else "Audit") },
+                modifier = Modifier.testTag("reports_tab_audit")
+            )
         }
 
         LazyColumn(
@@ -197,41 +182,101 @@ fun ReportsStaffScreen(
             when (tab) {
                 0 -> {
                     item {
+                        SalesReportDashboardCard(
+                            records = salesRecords,
+                            isSw = strings.isSw,
+                            sourceLabelEn = "Live Firestore Orders",
+                            sourceLabelSw = "Oda za Moja kwa Moja (Firestore)",
+                            testTagPrefix = "admin_sales_report",
+                            onSaveSnapshot = { summary ->
+                                onSaveReportSnapshot(
+                                    summary.period.reportTitleEn,
+                                    summary.rangeLabelEn,
+                                    summary.totalSalesTzs,
+                                    totalExpenses
+                                )
+                            }
+                        )
+                    }
+                    item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Backup & Export Center", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "All reports are generated from live Firestore records — zero fake metrics.",
+                                    if (strings.isSw) "Kituo cha Hifadhi & Uhamishaji" else "Backup & Full Export Center",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    if (strings.isSw) "Ripoti zote zinatengenezwa kutokana na kumbukumbu halisi za Firestore." else "All reports are generated from live Firestore records — zero fake metrics.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                OutlinedButton(
-                                    onClick = {
-                                        val csv = ExportManager.generateExcelCsv(
-                                            context = context,
-                                            fileName = "Dalkash_Full_Backup.csv",
-                                            headers = listOf("Entity", "Name / Order", "Amount / Qty", "Status"),
-                                            rows = products.map { listOf("PRODUCT", it.name, formatKg(it.stockKg), it.status) } +
-                                                orders.map { listOf("ORDER", it.orderNumber, formatTzs(it.totalTzs), it.status) } +
-                                                expenses.map { listOf("EXPENSE", it.description, formatTzs(it.amountTzs), it.category) } +
-                                                customers.map { listOf("CUSTOMER", it.fullName, it.phone, it.category) }
-                                        )
-                                        ExportManager.shareFile(context, csv, "text/csv", "Dalkash Business Backup")
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Export Full Backup (CSV / Excel)")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val annual = SalesReportEngine.buildSummary(salesRecords, SalesPeriod.ANNUAL)
+                                            val pdf = ExportManager.generateBrandedPdf(
+                                                context = context,
+                                                fileName = "Dalkash_All_Sales_Pack.pdf",
+                                                title = "ANNUAL SALES & BUSINESS PACK",
+                                                subtitle = annual.rangeLabelEn,
+                                                metaLines = listOf(
+                                                    "Orders" to annual.orderCount.toString(),
+                                                    "Products" to products.size.toString(),
+                                                    "Customers" to customers.size.toString()
+                                                ),
+                                                headers = SalesReportEngine.exportHeaders(strings.isSw),
+                                                rows = SalesReportEngine.exportRows(annual),
+                                                footerTotals = SalesReportEngine.exportTotals(annual, strings.isSw) +
+                                                    listOf("Total Expenses" to formatTzs(totalExpenses), "Net Profit" to formatTzs(annual.totalSalesTzs - totalExpenses))
+                                            )
+                                            ExportManager.shareFile(context, pdf, "application/pdf", "Dalkash Sales Pack PDF")
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("reports_full_pdf_backup")
+                                    ) {
+                                        Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Full PDF")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val csv = ExportManager.generateExcelCsv(
+                                                context = context,
+                                                fileName = "Dalkash_Full_Backup.csv",
+                                                headers = listOf("Entity", "Name / Order", "Amount / Qty", "Status"),
+                                                rows = products.map { listOf("PRODUCT", it.name, formatKg(it.stockKg), it.status) } +
+                                                    orders.map { listOf("ORDER", it.orderNumber, formatTzs(it.totalTzs), it.status) } +
+                                                    expenses.map { listOf("EXPENSE", it.description, formatTzs(it.amountTzs), it.category) } +
+                                                    customers.map { listOf("CUSTOMER", it.fullName, it.phone, it.category) },
+                                                summaryTotals = listOf(
+                                                    "Total Sales" to formatTzs(totalSales),
+                                                    "Total Expenses" to formatTzs(totalExpenses),
+                                                    "Net Profit" to formatTzs(totalSales - totalExpenses)
+                                                )
+                                            )
+                                            ExportManager.shareFile(context, csv, "text/csv", "Dalkash Business Backup")
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("reports_full_excel_backup")
+                                    ) {
+                                        Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Full Excel")
+                                    }
                                 }
                             }
                         }
                     }
-                    items(reportTypes) { rType ->
+                    item {
+                        SectionHeader(if (strings.isSw) "Ripoti za Biashara" else "Operational Reports")
+                    }
+                    items(operationalReports) { rType ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -240,23 +285,29 @@ fun ReportsStaffScreen(
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(rType, style = MaterialTheme.typography.titleSmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick = {
-                                        val (h, r, totals) = buildReport(rType)
-                                        val pdf = ExportManager.generateBrandedPdf(
-                                            context, "${rType.replace(" ", "_")}.pdf", rType.uppercase(),
-                                            "Business Intelligence Report", emptyList(), h, r, totals
-                                        )
-                                        ExportManager.shareFile(context, pdf, "application/pdf", rType)
-                                    }, modifier = Modifier.weight(1f)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val (h, r, totals) = buildReport(rType)
+                                            val pdf = ExportManager.generateBrandedPdf(
+                                                context, "${rType.replace(" ", "_")}.pdf", rType.uppercase(),
+                                                "Business Intelligence Report", emptyList(), h, r, totals
+                                            )
+                                            ExportManager.shareFile(context, pdf, "application/pdf", rType)
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("report_pdf_${rType.lowercase().replace(" ", "_").replace("&", "and")}")
+                                    ) {
                                         Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("PDF")
                                     }
-                                    OutlinedButton(onClick = {
-                                        val (h, r, _) = buildReport(rType)
-                                        val csv = ExportManager.generateExcelCsv(context, "${rType.replace(" ", "_")}.csv", h, r)
-                                        ExportManager.shareFile(context, csv, "text/csv", "$rType Excel")
-                                    }, modifier = Modifier.weight(1f)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val (h, r, totals) = buildReport(rType)
+                                            val csv = ExportManager.generateExcelCsv(context, "${rType.replace(" ", "_")}.csv", h, r, totals)
+                                            ExportManager.shareFile(context, csv, "text/csv", "$rType Excel")
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("report_excel_${rType.lowercase().replace(" ", "_").replace("&", "and")}")
+                                    ) {
                                         Icon(Icons.Default.TableChart, null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("Excel")
@@ -269,12 +320,12 @@ fun ReportsStaffScreen(
                                         )
                                         ExportManager.printPdfFile(context, pdf, rType)
                                     }) {
-                                        Icon(Icons.Default.Print, null, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.Print, contentDescription = strings.print, modifier = Modifier.size(15.dp))
                                     }
                                     OutlinedButton(onClick = {
                                         onSaveReportSnapshot(rType, "Snapshot", totalSales, totalExpenses)
                                     }) {
-                                        Icon(Icons.Default.CloudDone, null, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.CloudDone, contentDescription = "Save Snapshot", modifier = Modifier.size(15.dp))
                                     }
                                 }
                             }

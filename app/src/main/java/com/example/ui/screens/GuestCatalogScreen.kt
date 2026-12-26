@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -226,8 +227,15 @@ fun GuestCatalogScreen(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Default.Payments, contentDescription = null) },
-                    label = { Text(if (s.isSw) "Malipo" else "Payments") },
+                    label = { Text(if (s.isSw) "Malipo" else "Payments", maxLines = 1) },
                     modifier = Modifier.testTag("guest_tab_payments")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Default.Assessment, contentDescription = null) },
+                    label = { Text(if (s.isSw) "Ripoti" else "Reports", maxLines = 1) },
+                    modifier = Modifier.testTag("guest_tab_reports")
                 )
             }
         }
@@ -278,9 +286,53 @@ fun GuestCatalogScreen(
                         onClearAll = { estimateItems.clear() }
                     )
                     2 -> GuestDeliveryTab(s = s)
-                    else -> GuestPaymentsInfoTab(s = s)
+                    3 -> GuestPaymentsInfoTab(s = s)
+                    else -> GuestReportsTab(s = s, savedOrders = savedOrders)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GuestReportsTab(
+    s: AppStrings,
+    savedOrders: List<GuestSavedOrder>
+) {
+    val salesRecords = remember(savedOrders) {
+        savedOrders.mapIndexed { idx, order -> order.toSalesRecordInput(idx) }
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (s.isSw) {
+                        "Ripoti za siku, wiki, mwezi na mwaka zinatokana na oda ulizohifadhi au kutuma kwa WhatsApp kwenye simu hii. Unaweza kuzihamisha kama PDF au Excel."
+                    } else {
+                        "Daily, weekly, monthly, and annual sales reports are calculated from your saved/shared orders on this device, with instant PDF and Excel exports."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+        item {
+            SalesReportDashboardCard(
+                records = salesRecords,
+                isSw = s.isSw,
+                sourceLabelEn = "Saved Device Orders (Offline)",
+                sourceLabelSw = "Oda Zilizohifadhiwa Kwenye Simu",
+                testTagPrefix = "guest_sales_report",
+                onSaveSnapshot = null
+            )
         }
     }
 }
