@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Schedule
@@ -25,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -32,6 +35,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,23 +69,43 @@ data class GuestOrderLine(
 @Composable
 fun GuestCheckoutSection(
     s: AppStrings,
-    items: List<GuestOrderLine>
+    items: List<GuestOrderLine>,
+    restoredOrder: GuestSavedOrder? = null,
+    onConsumeRestoredOrder: () -> Unit = {},
+    onOrderSaved: (GuestSavedOrder) -> Unit = {}
 ) {
     val context = LocalContext.current
+    var priceTier by remember { mutableStateOf("RETAIL") }
     var fulfillment by remember { mutableStateOf("DELIVERY") }
     var customerName by remember { mutableStateOf("") }
     var customerPhone by remember { mutableStateOf("+255") }
     var region by remember { mutableStateOf("Dar es Salaam") }
     var district by remember { mutableStateOf("Ilala") }
-    var selectedArea by remember(region, district) {
-        mutableStateOf(
-            if (region == "Dar es Salaam") TanzaniaData.areasForDarDistrict(district).firstOrNull().orEmpty()
-            else ""
-        )
+    var selectedArea by remember {
+        mutableStateOf(TanzaniaData.areasForDarDistrict("Ilala").firstOrNull().orEmpty())
     }
     var street by remember { mutableStateOf("") }
     var deliveryWindowIdx by remember { mutableIntStateOf(0) }
     var preferredPayment by remember { mutableStateOf(PaymentMethod.MPESA) }
+    var savedNotice by remember { mutableStateOf(false) }
+
+    LaunchedEffect(restoredOrder?.id) {
+        val restored = restoredOrder ?: return@LaunchedEffect
+        priceTier = if (restored.priceTier.equals("WHOLESALE", ignoreCase = true)) "WHOLESALE" else "RETAIL"
+        fulfillment = restored.fulfillmentType
+        customerName = restored.customerName
+        customerPhone = restored.customerPhone.ifBlank { "+255" }
+        region = restored.region.ifBlank { "Dar es Salaam" }
+        district = restored.district.ifBlank { TanzaniaData.districtsFor(region).firstOrNull().orEmpty() }
+        selectedArea = if (region == "Dar es Salaam") {
+            restored.area.ifBlank { TanzaniaData.areasForDarDistrict(district).firstOrNull().orEmpty() }
+        } else ""
+        street = restored.street
+        deliveryWindowIdx = restored.deliveryWindowIdx.coerceIn(0, TanzaniaData.deliveryWindows.lastIndex)
+        preferredPayment = PaymentMethod.entries.firstOrNull { it.name == restored.preferredPayment } ?: PaymentMethod.MPESA
+        savedNotice = false
+        onConsumeRestoredOrder()
+    }
 
     val isDar = region == "Dar es Salaam"
     val darAreas = remember(region, district) {
@@ -114,6 +138,20 @@ fun GuestCheckoutSection(
                     text = if (s.isSw) "Usafirishaji & Eneo (Dar es Salaam)" else "Delivery Area & Checkout Details",
                     style = MaterialTheme.typography.titleMedium
                 )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = priceTier == "RETAIL",
+                        onClick = { priceTier = "RETAIL"; savedNotice = false },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        modifier = Modifier.testTag("guest_tier_retail")
+                    ) { Text(s.retail) }
+                    SegmentedButton(
+                        selected = priceTier == "WHOLESALE",
+                        onClick = { priceTier = "WHOLESALE"; savedNotice = false },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        modifier = Modifier.testTag("guest_tier_wholesale")
+                    ) { Text(s.wholesale) }
+                }
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = fulfillment == "DELIVERY",
@@ -358,8 +396,63 @@ fun GuestCheckoutSection(
                     )
                 }
                 Spacer(Modifier.height(4.dp))
+                fun buildSnapshot(): GuestSavedOrder = GuestSavedOrder(
+                    id = "gs_${System.currentTimeMillis()}",
+                    createdAtMs = System.currentTimeMillis(),
+                    priceTier = priceTier,
+                    customerName = customerName.trim(),
+                    customerPhone = if (customerPhone.length > 5) TanzaniaData.normalizeTzPhone(customerPhone) else "+255",
+                    fulfillmentType = fulfillment,
+                    region = region,
+                    district = district,
+                    area = selectedArea,
+                    street = street.trim(),
+                    deliveryWindowIdx = deliveryWindowIdx,
+                    preferredPayment = preferredPayment.name,
+                    deliveryFeeTzs = deliveryFee,
+                    lines = items.map { GuestSavedOrderLine(it.name, it.kg, it.pricePerKg) }
+                )
+
+                if (savedNotice) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.testTag("guest_saved_reorder_banner")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (s.isSw) "Imehifadhiwa kwenye Agiza Tena Haraka!" else "Saved to Quick Reorder History!",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onOrderSaved(buildSnapshot())
+                        savedNotice = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("guest_save_quick_reorder")
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (s.isSw) "Hifadhi kwa Agiza Tena" else "Save for Quick Reorder")
+                }
+
                 Button(
                     onClick = {
+                        onOrderSaved(buildSnapshot())
+                        savedNotice = true
                         val linesText = items.joinToString("\n") {
                             "- ${it.name}: ${formatKg(it.kg)} x ${formatTzs(it.pricePerKg)}/kg = ${formatTzs(it.lineTotal)}"
                         }
@@ -369,7 +462,7 @@ fun GuestCheckoutSection(
                             "Collection (Warehouse)"
                         }
                         val summary = buildString {
-                            appendLine("DALKASH MEAT SUPPLY — ORDER ESTIMATE")
+                            appendLine("DALKASH MEAT SUPPLY — ORDER ESTIMATE ($priceTier)")
                             if (customerName.isNotBlank()) appendLine("Customer: ${customerName.trim()}")
                             if (customerPhone.length > 5) appendLine("Phone: ${TanzaniaData.normalizeTzPhone(customerPhone)}")
                             appendLine("Fulfillment: $fulfillment")

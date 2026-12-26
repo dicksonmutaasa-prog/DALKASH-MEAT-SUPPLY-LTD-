@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -132,11 +133,23 @@ fun GuestCatalogScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     val s = remember(lang) { AppStrings(lang) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedCalcCut by remember { mutableStateOf(dalkashCatalogGuide.first()) }
     val estimateItems = remember { mutableStateListOf<EstimateItem>() }
     var nextItemId by remember { mutableStateOf(1L) }
+    var savedOrders by remember { mutableStateOf(GuestReorderStore.loadAll(context)) }
+    var pendingRestoreOrder by remember { mutableStateOf<GuestSavedOrder?>(null) }
+
+    fun restoreSavedOrder(order: GuestSavedOrder) {
+        estimateItems.clear()
+        order.lines.forEach { line ->
+            estimateItems.add(EstimateItem(nextItemId++, line.name, line.kg, line.pricePerKg))
+        }
+        pendingRestoreOrder = order
+        selectedTab = 1
+    }
 
     Scaffold(
         topBar = {
@@ -233,6 +246,11 @@ fun GuestCatalogScreen(
                 when (selectedTab) {
                     0 -> GuestCutsTab(
                         s = s,
+                        savedOrders = savedOrders,
+                        onReorder = ::restoreSavedOrder,
+                        onDeleteSaved = { order ->
+                            savedOrders = GuestReorderStore.delete(context, order.id)
+                        },
                         onEstimateCut = { entry ->
                             selectedCalcCut = entry
                             selectedTab = 1
@@ -243,6 +261,16 @@ fun GuestCatalogScreen(
                         selectedCut = selectedCalcCut,
                         onSelectCut = { selectedCalcCut = it },
                         items = estimateItems,
+                        savedOrders = savedOrders,
+                        restoredOrder = pendingRestoreOrder,
+                        onConsumeRestoredOrder = { pendingRestoreOrder = null },
+                        onOrderSaved = { order ->
+                            savedOrders = GuestReorderStore.save(context, order)
+                        },
+                        onReorder = ::restoreSavedOrder,
+                        onDeleteSaved = { order ->
+                            savedOrders = GuestReorderStore.delete(context, order.id)
+                        },
                         onAddItem = { name, kg, price ->
                             estimateItems.add(EstimateItem(nextItemId++, name, kg, price))
                         },
@@ -260,6 +288,9 @@ fun GuestCatalogScreen(
 @Composable
 private fun GuestCutsTab(
     s: AppStrings,
+    savedOrders: List<GuestSavedOrder>,
+    onReorder: (GuestSavedOrder) -> Unit,
+    onDeleteSaved: (GuestSavedOrder) -> Unit,
     onEstimateCut: (MeatCatalogEntry) -> Unit
 ) {
     val groups = remember(s.isSw) {
@@ -292,6 +323,18 @@ private fun GuestCutsTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (savedOrders.isNotEmpty()) {
+            item {
+                GuestQuickReorderSection(
+                    savedOrders = savedOrders,
+                    isSw = s.isSw,
+                    showEmptyHint = false,
+                    onReorder = onReorder,
+                    onDelete = onDeleteSaved
                 )
             }
         }
@@ -376,6 +419,12 @@ private fun GuestCalculatorTab(
     selectedCut: MeatCatalogEntry,
     onSelectCut: (MeatCatalogEntry) -> Unit,
     items: List<EstimateItem>,
+    savedOrders: List<GuestSavedOrder>,
+    restoredOrder: GuestSavedOrder?,
+    onConsumeRestoredOrder: () -> Unit,
+    onOrderSaved: (GuestSavedOrder) -> Unit,
+    onReorder: (GuestSavedOrder) -> Unit,
+    onDeleteSaved: (GuestSavedOrder) -> Unit,
     onAddItem: (String, Double, Long) -> Unit,
     onRemoveItem: (Long) -> Unit,
     onClearAll: () -> Unit
@@ -389,6 +438,15 @@ private fun GuestCalculatorTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            GuestQuickReorderSection(
+                savedOrders = savedOrders,
+                isSw = s.isSw,
+                showEmptyHint = true,
+                onReorder = onReorder,
+                onDelete = onDeleteSaved
+            )
+        }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -562,7 +620,10 @@ private fun GuestCalculatorTab(
             item {
                 GuestCheckoutSection(
                     s = s,
-                    items = items.map { GuestOrderLine(it.id, it.name, it.kg, it.pricePerKg) }
+                    items = items.map { GuestOrderLine(it.id, it.name, it.kg, it.pricePerKg) },
+                    restoredOrder = restoredOrder,
+                    onConsumeRestoredOrder = onConsumeRestoredOrder,
+                    onOrderSaved = onOrderSaved
                 )
             }
         }

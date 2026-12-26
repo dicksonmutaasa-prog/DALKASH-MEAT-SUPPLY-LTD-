@@ -322,7 +322,9 @@ fun MainAppShell(currentUserId: String) {
                             strings = strings,
                             onPriceTierChange = vm::setPriceTier,
                             onAddToCart = vm::addToCart,
-                            onLoadDemoCatalog = vm::loadDemoCatalog
+                            onLoadDemoCatalog = vm::loadDemoCatalog,
+                            ordersState = ordersState,
+                            onReorder = { order -> vm.reorderFromOrder(order) { activeTab = AppTab.CART } }
                         )
                         AppTab.CART -> CustomerCartScreen(
                             cart = cart,
@@ -343,7 +345,8 @@ fun MainAppShell(currentUserId: String) {
                             strings = strings,
                             onLoadItems = vm::loadOrderItems,
                             onSubmitPaymentRef = vm::submitPayment,
-                            onCancelOrder = vm::cancelOrder
+                            onCancelOrder = vm::cancelOrder,
+                            onReorder = { order -> vm.reorderFromOrder(order) { activeTab = AppTab.CART } }
                         )
                         AppTab.DASHBOARD -> AdminDashboardScreen(
                             productsState = productsState,

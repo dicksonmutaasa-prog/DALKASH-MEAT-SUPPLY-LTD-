@@ -265,6 +265,96 @@ class DalkashViewModel(
         _cart.value = emptyList()
     }
 
+    fun reorderFromOrder(order: MeatOrder, onReadyToCart: () -> Unit) = launchBusy {
+        val liveProducts = (productsState.value as? UiState.Success)?.data.orEmpty()
+        val isSw = _lang.value == "sw"
+        if (liveProducts.isEmpty()) {
+            _toast.emit(
+                if (isSw) "Bidhaa bado zinapakiwa. Tafadhali jaribu tena."
+                else "Catalog is still loading. Please try again."
+            )
+            return@launchBusy
+        }
+        val orderItems = loadOrderItems(order)
+        if (orderItems.isEmpty()) {
+            _toast.emit(
+                if (isSw) "Hakuna bidhaa zilizopatikana kwenye oda ${order.orderNumber}."
+                else "No line items found for order ${order.orderNumber}."
+            )
+            return@launchBusy
+        }
+
+        val targetTier = if (order.priceTier.equals("WHOLESALE", ignoreCase = true)) "WHOLESALE" else "RETAIL"
+        _priceTier.value = targetTier
+
+        var addedCount = 0
+        var cappedCount = 0
+        var skippedCount = 0
+
+        _cart.update { existing ->
+            val updated = existing.toMutableList()
+            orderItems.forEach { item ->
+                val normName = item.productName.trim().lowercase()
+                val match = liveProducts.firstOrNull { it.id == item.productId }
+                    ?: liveProducts.firstOrNull {
+                        it.name.trim().lowercase() == normName ||
+                            it.nameSw.trim().lowercase() == normName
+                    }
+                if (match == null ||
+                    match.status == ProductStatus.INACTIVE.name ||
+                    match.stockKg <= 0.0
+                ) {
+                    skippedCount++
+                    return@forEach
+                }
+                val wantedKg = item.quantityKg.coerceAtLeast(0.0)
+                if (wantedKg <= 0.0) {
+                    skippedCount++
+                    return@forEach
+                }
+                val idx = updated.indexOfFirst { it.product.id == match.id }
+                val baseKg = if (idx >= 0) updated[idx].quantityKg else 0.0
+                val combinedKg = baseKg + wantedKg
+                val finalKg = combinedKg.coerceAtMost(match.stockKg)
+                if (finalKg < combinedKg - 0.001) cappedCount++
+                if (finalKg <= 0.0) {
+                    skippedCount++
+                    return@forEach
+                }
+                if (idx >= 0) {
+                    updated[idx] = updated[idx].copy(product = match, quantityKg = finalKg)
+                } else {
+                    updated.add(CartLine(match, finalKg))
+                }
+                addedCount++
+            }
+            updated
+        }
+
+        if (addedCount == 0) {
+            _toast.emit(
+                if (isSw) "Bidhaa za oda ${order.orderNumber} hazipo stoo kwa sasa."
+                else "Items from ${order.orderNumber} are currently out of stock or unavailable."
+            )
+            return@launchBusy
+        }
+
+        val notes = buildList {
+            if (cappedCount > 0) add(if (isSw) "$cappedCount zimepunguzwa kwa stoo" else "$cappedCount capped to stock")
+            if (skippedCount > 0) add(if (isSw) "$skippedCount hazipo" else "$skippedCount unavailable")
+        }.joinToString(", ")
+
+        val msg = if (isSw) {
+            "Bidhaa $addedCount kutoka ${order.orderNumber} zimewekwa kwenye kikapu" +
+                if (notes.isNotBlank()) " ($notes)" else ""
+        } else {
+            "Added $addedCount item(s) from ${order.orderNumber} to cart" +
+                if (notes.isNotBlank()) " ($notes)" else ""
+        }
+        _toast.emit(msg)
+        onReadyToCart()
+    }
+
     // ---- Actions ----
     fun submitOrder(
         customerName: String,

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -70,6 +72,7 @@ fun CustomerOrdersScreen(
     onLoadItems: suspend (MeatOrder) -> List<OrderItem>,
     onSubmitPaymentRef: (MeatOrder, PaymentMethod, String, Long, String) -> Unit,
     onCancelOrder: (MeatOrder) -> Unit,
+    onReorder: (MeatOrder) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedOrder by remember { mutableStateOf<MeatOrder?>(null) }
@@ -101,11 +104,22 @@ fun CustomerOrdersScreen(
                         )
                     }
                 } else {
+                    item {
+                        QuickReorderSection(
+                            orders = ordersState.data,
+                            isSw = strings.isSw,
+                            showFilters = true,
+                            onReorder = onReorder
+                        )
+                    }
                     items(ordersState.data, key = { it.id }) { order ->
                         OrderSummaryCard(
                             order = order,
                             isSw = strings.isSw,
-                            onClick = { selectedOrder = order }
+                            onClick = { selectedOrder = order },
+                            onReorder = if (order.status != OrderStatus.CANCELLED.name) {
+                                { onReorder(order) }
+                            } else null
                         )
                     }
                 }
@@ -126,6 +140,10 @@ fun CustomerOrdersScreen(
             onCancel = {
                 onCancelOrder(order)
                 selectedOrder = null
+            },
+            onReorder = {
+                selectedOrder = null
+                onReorder(order)
             }
         )
     }
@@ -144,7 +162,12 @@ fun CustomerOrdersScreen(
 }
 
 @Composable
-fun OrderSummaryCard(order: MeatOrder, isSw: Boolean, onClick: () -> Unit) {
+fun OrderSummaryCard(
+    order: MeatOrder,
+    isSw: Boolean,
+    onClick: () -> Unit,
+    onReorder: (() -> Unit)? = null
+) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -167,9 +190,27 @@ fun OrderSummaryCard(order: MeatOrder, isSw: Boolean, onClick: () -> Unit) {
                 )
                 PaymentStatusBadge(order.paymentStatus, isSw)
             }
-            val ts = order.createdAt?.toDate()?.time
-            if (ts != null) {
-                Text(formatDateTime(ts), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val ts = order.createdAt?.toDate()?.time
+                Text(
+                    text = if (ts != null) formatDateTime(ts) else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (onReorder != null) {
+                    TextButton(
+                        onClick = onReorder,
+                        modifier = Modifier.testTag("order_card_reorder_${order.id}")
+                    ) {
+                        Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isSw) "Agiza Tena" else "Reorder")
+                    }
+                }
             }
         }
     }
@@ -182,7 +223,8 @@ private fun OrderDetailDialog(
     onLoadItems: suspend (MeatOrder) -> List<OrderItem>,
     onDismiss: () -> Unit,
     onRecordPayment: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onReorder: () -> Unit
 ) {
     val context = LocalContext.current
     var items by remember(order.id) { mutableStateOf<List<OrderItem>>(emptyList()) }
@@ -301,6 +343,18 @@ private fun OrderDetailDialog(
                     Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(strings.shareWhatsapp)
+                }
+                if (order.status != OrderStatus.CANCELLED.name) {
+                    OutlinedButton(
+                        onClick = onReorder,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("order_detail_reorder_${order.id}")
+                    ) {
+                        Icon(Icons.Default.Replay, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (strings.isSw) "Agiza Tena Oda Hii" else "Reorder This Order")
+                    }
                 }
                 if (balance > 0L && order.status != OrderStatus.CANCELLED.name) {
                     Button(onClick = onRecordPayment, modifier = Modifier.fillMaxWidth()) {

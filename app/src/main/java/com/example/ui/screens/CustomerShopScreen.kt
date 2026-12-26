@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppStrings
 import com.example.data.MEAT_CATEGORIES
+import com.example.data.MeatOrder
 import com.example.data.MeatProduct
 import com.example.data.ProductStatus
 import com.example.data.UiState
@@ -79,6 +80,8 @@ fun CustomerShopScreen(
     onPriceTierChange: (String) -> Unit,
     onAddToCart: (MeatProduct, Double) -> Unit,
     onLoadDemoCatalog: () -> Unit,
+    ordersState: UiState<List<MeatOrder>> = UiState.Loading,
+    onReorder: (MeatOrder) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -172,6 +175,24 @@ fun CustomerShopScreen(
                 ) {
                     Text(strings.wholesale)
                 }
+            }
+        }
+
+        // Quick Reorder History (prioritizes Dar es Salaam wholesale/retail orders)
+        val pastOrders = (ordersState as? UiState.Success)?.data.orEmpty()
+        if (pastOrders.isNotEmpty()) {
+            item {
+                QuickReorderSection(
+                    orders = pastOrders,
+                    isSw = strings.isSw,
+                    showFilters = false,
+                    titleOverride = if (strings.isSw) {
+                        "Agiza Tena Haraka • Dar es Salaam"
+                    } else {
+                        "Quick Reorder • Regular Customers"
+                    },
+                    onReorder = onReorder
+                )
             }
         }
 
