@@ -74,21 +74,135 @@ object TanzaniaData {
         "Vingunguti", "Chang'ombe", "Kurasini", "Magomeni"
     )
 
+    data class DarDistrictRate(
+        val district: String,
+        val baseFeeTzs: Long,
+        val coreFeeTzs: Long,
+        val outerFeeTzs: Long,
+        val etaEn: String,
+        val etaSw: String,
+        val noteEn: String? = null,
+        val noteSw: String? = null
+    )
+
+    data class DeliveryFeeQuote(
+        val feeTzs: Long,
+        val districtBaseFeeTzs: Long,
+        val adjustmentTzs: Long,
+        val zoneLabelEn: String,
+        val zoneLabelSw: String,
+        val etaEn: String,
+        val etaSw: String
+    )
+
+    val darDistrictRates: List<DarDistrictRate> = listOf(
+        DarDistrictRate(
+            district = "Ilala",
+            baseFeeTzs = 8_000L,
+            coreFeeTzs = 7_000L,
+            outerFeeTzs = 12_000L,
+            etaEn = "30–60 min",
+            etaSw = "Dakika 30–60"
+        ),
+        DarDistrictRate(
+            district = "Kinondoni",
+            baseFeeTzs = 10_000L,
+            coreFeeTzs = 8_000L,
+            outerFeeTzs = 14_000L,
+            etaEn = "45–75 min",
+            etaSw = "Dakika 45–75"
+        ),
+        DarDistrictRate(
+            district = "Temeke",
+            baseFeeTzs = 10_000L,
+            coreFeeTzs = 8_000L,
+            outerFeeTzs = 14_000L,
+            etaEn = "45–75 min",
+            etaSw = "Dakika 45–75"
+        ),
+        DarDistrictRate(
+            district = "Ubungo",
+            baseFeeTzs = 11_000L,
+            coreFeeTzs = 11_000L,
+            outerFeeTzs = 15_000L,
+            etaEn = "50–80 min",
+            etaSw = "Dakika 50–80"
+        ),
+        DarDistrictRate(
+            district = "Kigamboni",
+            baseFeeTzs = 15_000L,
+            coreFeeTzs = 15_000L,
+            outerFeeTzs = 18_000L,
+            etaEn = "60–100 min",
+            etaSw = "Dakika 60–100",
+            noteEn = "Includes ferry / bridge crossing",
+            noteSw = "Inajumuisha kivuko / daraja"
+        )
+    )
+
+    private val darDistrictRatesByName: Map<String, DarDistrictRate> =
+        darDistrictRates.associateBy { it.district.lowercase(Locale.US) }
+
+    fun rateForDarDistrict(district: String): DarDistrictRate? =
+        darDistrictRatesByName[district.trim().lowercase(Locale.US)]
+
     fun areasForDarDistrict(district: String): List<String> =
         darAreasByDistrict[district].orEmpty()
 
-    fun deliveryFeeTzs(region: String, district: String, area: String? = null): Long {
-        if (region != "Dar es Salaam") return 25_000L
+    fun deliveryFeeQuote(region: String, district: String, area: String? = null): DeliveryFeeQuote {
+        if (!region.trim().equals("Dar es Salaam", ignoreCase = true)) {
+            return DeliveryFeeQuote(
+                feeTzs = 25_000L,
+                districtBaseFeeTzs = 25_000L,
+                adjustmentTzs = 0L,
+                zoneLabelEn = "Upcountry / regional dispatch",
+                zoneLabelSw = "Usafirishaji wa mikoani",
+                etaEn = "Next day / coordinated",
+                etaSw = "Kesho / kwa makubaliano"
+            )
+        }
+        val rate = rateForDarDistrict(district) ?: DarDistrictRate(
+            district = district.ifBlank { "Dar es Salaam" },
+            baseFeeTzs = 10_000L,
+            coreFeeTzs = 8_000L,
+            outerFeeTzs = 14_000L,
+            etaEn = "45–75 min",
+            etaSw = "Dakika 45–75"
+        )
         val cleanArea = area?.trim().orEmpty()
         return when {
-            cleanArea in darCoreAreas -> 7_000L
-            cleanArea in darOuterAreas -> 14_000L
-            district == "Kigamboni" -> 12_000L
-            district == "Ilala" -> 8_000L
-            district in listOf("Kinondoni", "Temeke", "Ubungo") -> 10_000L
-            else -> 10_000L
+            cleanArea.isNotEmpty() && cleanArea in darCoreAreas -> DeliveryFeeQuote(
+                feeTzs = rate.coreFeeTzs,
+                districtBaseFeeTzs = rate.baseFeeTzs,
+                adjustmentTzs = rate.coreFeeTzs - rate.baseFeeTzs,
+                zoneLabelEn = if (rate.coreFeeTzs < rate.baseFeeTzs) "Central zone discount" else "Standard district rate",
+                zoneLabelSw = if (rate.coreFeeTzs < rate.baseFeeTzs) "Punguzo la eneo la kati" else "Bei ya kawaida ya wilaya",
+                etaEn = rate.etaEn,
+                etaSw = rate.etaSw
+            )
+            cleanArea.isNotEmpty() && cleanArea in darOuterAreas -> DeliveryFeeQuote(
+                feeTzs = rate.outerFeeTzs,
+                districtBaseFeeTzs = rate.baseFeeTzs,
+                adjustmentTzs = rate.outerFeeTzs - rate.baseFeeTzs,
+                zoneLabelEn = "Outer neighborhood surcharge",
+                zoneLabelSw = "Nyongeza ya eneo la pembezoni",
+                etaEn = rate.etaEn,
+                etaSw = rate.etaSw
+            )
+            else -> DeliveryFeeQuote(
+                feeTzs = rate.baseFeeTzs,
+                districtBaseFeeTzs = rate.baseFeeTzs,
+                adjustmentTzs = 0L,
+                zoneLabelEn = rate.noteEn ?: "Standard ${rate.district} rate",
+                zoneLabelSw = rate.noteSw ?: "Bei ya kawaida ${rate.district}",
+                etaEn = rate.etaEn,
+                etaSw = rate.etaSw
+            )
         }
     }
+
+    fun deliveryFeeTzs(region: String, district: String, area: String? = null): Long =
+        deliveryFeeQuote(region, district, area).feeTzs
 
     val deliveryWindows: List<Pair<String, String>> = listOf(
         "Morning (07:00–10:00)" to "Asubuhi (07:00–10:00)",

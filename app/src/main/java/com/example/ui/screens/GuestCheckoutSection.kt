@@ -113,9 +113,10 @@ fun GuestCheckoutSection(
     }
     val subtotal = items.sumOf { it.lineTotal }
     val totalKg = items.sumOf { it.kg }
-    val deliveryFee = if (fulfillment == "DELIVERY") {
-        TanzaniaData.deliveryFeeTzs(region, district, selectedArea)
-    } else 0L
+    val feeQuote = remember(region, district, selectedArea) {
+        TanzaniaData.deliveryFeeQuote(region, district, selectedArea)
+    }
+    val deliveryFee = if (fulfillment == "DELIVERY") feeQuote.feeTzs else 0L
     val grandTotal = subtotal + deliveryFee
     val phoneValid = TanzaniaData.isValidTzPhone(customerPhone)
     val deliveryWindowLabel = remember(deliveryWindowIdx, s.isSw) {
@@ -229,9 +230,22 @@ fun GuestCheckoutSection(
                         },
                         isSw = s.isSw
                     )
+                    if (isDar) {
+                        DarDistrictFeeSelector(
+                            selectedDistrict = district,
+                            selectedArea = selectedArea,
+                            isSw = s.isSw,
+                            testTagPrefix = "guest_dar_district",
+                            onSelectDistrict = { newDistrict ->
+                                district = newDistrict
+                                selectedArea = TanzaniaData.areasForDarDistrict(newDistrict).firstOrNull().orEmpty()
+                            }
+                        )
+                    }
                     if (darAreas.isNotEmpty()) {
                         Text(
-                            if (s.isSw) "Maeneo ya $district:" else "$district areas (zone fee):",
+                            if (s.isSw) "Maeneo ya $district (chagua eneo kupata gharama sahihi):"
+                            else "$district neighborhoods (optional zone adjustment):",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -367,6 +381,24 @@ fun GuestCheckoutSection(
                     Spacer(Modifier.width(8.dp))
                     Text(formatTzs(deliveryFee), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono))
                 }
+                if (fulfillment == "DELIVERY") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (s.isSw) "Kanda / Muda wa kufika" else "Zone / ETA",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${if (s.isSw) feeQuote.zoneLabelSw else feeQuote.zoneLabelEn} • ${if (s.isSw) feeQuote.etaSw else feeQuote.etaEn}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -473,7 +505,11 @@ fun GuestCheckoutSection(
                             appendLine(linesText)
                             appendLine()
                             appendLine("Subtotal (${formatKg(totalKg)}): ${formatTzs(subtotal)}")
-                            appendLine("Delivery Fee: ${formatTzs(deliveryFee)}")
+                            if (fulfillment == "DELIVERY") {
+                                appendLine("Delivery Fee ($district — ${feeQuote.zoneLabelEn}): ${formatTzs(deliveryFee)}")
+                            } else {
+                                appendLine("Delivery Fee: ${formatTzs(deliveryFee)}")
+                            }
                             appendLine("TOTAL: ${formatTzs(grandTotal)}")
                         }
                         ExportManager.shareTextWhatsApp(context, summary)

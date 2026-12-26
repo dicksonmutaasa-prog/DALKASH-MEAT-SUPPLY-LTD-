@@ -121,9 +121,10 @@ fun CustomerCartScreen(
     val darAreas = remember(region, district) {
         if (isDar) TanzaniaData.areasForDarDistrict(district) else emptyList()
     }
-    val deliveryFee = if (fulfillment == "DELIVERY") {
-        TanzaniaData.deliveryFeeTzs(region, district, selectedArea)
-    } else 0L
+    val feeQuote = remember(region, district, selectedArea) {
+        TanzaniaData.deliveryFeeQuote(region, district, selectedArea)
+    }
+    val deliveryFee = if (fulfillment == "DELIVERY") feeQuote.feeTzs else 0L
     val subtotal = cart.sumOf { it.lineTotalTzs(wholesale) }
     val grandTotal = subtotal + deliveryFee
     val totalKg = cart.sumOf { it.quantityKg }
@@ -414,10 +415,23 @@ fun CustomerCartScreen(
                                 isSw = strings.isSw
                             )
 
+                            if (isDar) {
+                                DarDistrictFeeSelector(
+                                    selectedDistrict = district,
+                                    selectedArea = selectedArea,
+                                    isSw = strings.isSw,
+                                    testTagPrefix = "checkout_dar_district",
+                                    onSelectDistrict = { newDistrict ->
+                                        district = newDistrict
+                                        selectedArea = TanzaniaData.areasForDarDistrict(newDistrict).firstOrNull().orEmpty()
+                                    }
+                                )
+                            }
+
                             if (darAreas.isNotEmpty()) {
                                 Text(
-                                    if (strings.isSw) "Maeneo ya $district (chagua eneo kupata gharama ya usafiri):"
-                                    else "$district areas (select neighborhood for zone fee):",
+                                    if (strings.isSw) "Maeneo ya $district (chagua eneo kupata gharama sahihi):"
+                                    else "$district neighborhoods (optional zone adjustment):",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -540,6 +554,12 @@ fun CustomerCartScreen(
                             },
                             value = formatTzs(deliveryFee)
                         )
+                        if (fulfillment == "DELIVERY") {
+                            SummaryRow(
+                                label = if (strings.isSw) "Kanda / Muda wa kufika" else "Zone / ETA",
+                                value = "${if (strings.isSw) feeQuote.zoneLabelSw else feeQuote.zoneLabelEn} • ${if (strings.isSw) feeQuote.etaSw else feeQuote.etaEn}"
+                            )
+                        }
                         if (fulfillment == "DELIVERY") {
                             SummaryRow(
                                 label = if (strings.isSw) "Muda" else "Window",

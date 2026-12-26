@@ -635,6 +635,10 @@ private fun GuestCalculatorTab(
 private fun GuestDeliveryTab(s: AppStrings) {
     var expanded by remember { mutableStateOf(false) }
     var selectedRegion by remember { mutableStateOf("Dar es Salaam") }
+    var selectedDarDistrict by remember { mutableStateOf("Ilala") }
+    var selectedDarArea by remember {
+        mutableStateOf(TanzaniaData.areasForDarDistrict("Ilala").firstOrNull().orEmpty())
+    }
     var phoneInput by remember { mutableStateOf("") }
     val normalized = remember(phoneInput) { TanzaniaData.normalizeTzPhone(phoneInput) }
     val phoneValid = remember(phoneInput) { TanzaniaData.isValidTzPhone(phoneInput) }
@@ -644,6 +648,21 @@ private fun GuestDeliveryTab(s: AppStrings) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (selectedRegion == "Dar es Salaam") {
+            item {
+                DarDistrictRateTableCard(
+                    selectedDistrict = selectedDarDistrict,
+                    selectedArea = selectedDarArea,
+                    isSw = s.isSw,
+                    onSelectDistrict = { newDistrict ->
+                        selectedDarDistrict = newDistrict
+                        selectedDarArea = TanzaniaData.areasForDarDistrict(newDistrict).firstOrNull().orEmpty()
+                    },
+                    onSelectArea = { selectedDarArea = it }
+                )
+            }
+        }
+
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -700,18 +719,40 @@ private fun GuestDeliveryTab(s: AppStrings) {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         districts.forEach { district ->
+                            val isDarRegion = selectedRegion == "Dar es Salaam"
+                            val districtRate = if (isDarRegion) TanzaniaData.rateForDarDistrict(district) else null
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50)
+                                shape = RoundedCornerShape(50),
+                                modifier = if (isDarRegion) {
+                                    Modifier.clickable {
+                                        selectedDarDistrict = district
+                                        selectedDarArea = TanzaniaData.areasForDarDistrict(district).firstOrNull().orEmpty()
+                                    }
+                                } else Modifier
                             ) {
                                 Text(
-                                    text = district,
+                                    text = if (districtRate != null) {
+                                        "$district • ${formatTzs(districtRate.baseFeeTzs)}"
+                                    } else district,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
+                    }
+                    if (selectedRegion != "Dar es Salaam") {
+                        Text(
+                            text = if (s.isSw) {
+                                "Gharama ya usafiri wa mikoani: ${formatTzs(TanzaniaData.deliveryFeeTzs(selectedRegion, districts.firstOrNull().orEmpty()))}"
+                            } else {
+                                "Estimated regional dispatch fee: ${formatTzs(TanzaniaData.deliveryFeeTzs(selectedRegion, districts.firstOrNull().orEmpty()))}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
