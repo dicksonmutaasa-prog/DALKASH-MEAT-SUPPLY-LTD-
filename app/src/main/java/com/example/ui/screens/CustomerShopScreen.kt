@@ -388,11 +388,20 @@ private fun ProductCatalogCard(
                             ),
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = if (isSw) "Stoo: ${formatKg(product.stockKg)}" else "Stock: ${formatKg(product.stockKg)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (outOfStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isSw) "Stoo: ${formatKg(product.stockKg)}" else "Stock: ${formatKg(product.stockKg)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (outOfStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            StockHealthBadge(
+                                health = com.example.data.StockAlertEngine.evaluateHealth(product),
+                                isSw = isSw
+                            )
+                        }
                     }
                     Surface(
                         color = if (outOfStock) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,

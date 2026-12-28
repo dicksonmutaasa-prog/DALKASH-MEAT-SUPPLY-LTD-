@@ -235,11 +235,13 @@ fun ProductsPricesScreen(
                                                 "W: ${formatTzs(p.wholesalePriceTzs)} • R: ${formatTzs(p.retailPriceTzs)}",
                                                 style = MaterialTheme.typography.labelSmall
                                             )
-                                            Spacer(Modifier.height(4.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Text(formatKg(p.stockKg), style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono))
-                                                ProductStatusBadge(p.status, strings.isSw)
-                                            }
+                                            Spacer(Modifier.height(6.dp))
+                                            StockLevelBar(
+                                                stockKg = p.stockKg,
+                                                minStockKg = p.minStockKg,
+                                                isSw = strings.isSw,
+                                                showSpecies = com.example.data.StockAlertEngine.classifySpecies(p)
+                                            )
                                         }
                                         IconButton(onClick = { editingProduct = p }) {
                                             Icon(Icons.Default.Edit, "Edit")

@@ -159,6 +159,20 @@ fun MainAppShell(currentUserId: String) {
         vm.toast.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
+    LaunchedEffect(productsState, role, strings.isSw) {
+        if (role.isStaffRole()) {
+            val liveProducts = (productsState as? com.example.data.UiState.Success)?.data.orEmpty()
+            if (liveProducts.isNotEmpty()) {
+                com.example.data.LowStockNotifier.maybeNotifyLowStock(
+                    context = context,
+                    products = liveProducts,
+                    isSw = strings.isSw,
+                    force = false
+                )
+            }
+        }
+    }
+
     var activeTab by remember(portalMode) {
         mutableStateOf(if (portalMode == PortalMode.ADMIN) AppTab.DASHBOARD else AppTab.SHOP)
     }
@@ -385,7 +399,8 @@ fun MainAppShell(currentUserId: String) {
                             ordersState = ordersState,
                             strings = strings,
                             onRecordMovement = vm::recordStockMovement,
-                            onRecordExpense = vm::recordExpense
+                            onRecordExpense = vm::recordExpense,
+                            onShowMessage = vm::showMessage
                         )
                         AppTab.MORE -> AdminMoreHubScreen(
                             strings = strings,

@@ -1,8 +1,12 @@
 package com.example
 
+import com.example.data.MeatProduct
+import com.example.data.MeatSpecies
 import com.example.data.SalesPeriod
 import com.example.data.SalesRecordInput
 import com.example.data.SalesReportEngine
+import com.example.data.StockAlertEngine
+import com.example.data.StockHealth
 import com.example.data.TanzaniaData
 import java.util.Calendar
 import org.junit.Assert.*
@@ -81,5 +85,31 @@ class ExampleUnitTest {
     val annual = SalesReportEngine.buildSummary(records, SalesPeriod.ANNUAL, now)
     assertEquals(4, annual.orderCount)
     assertEquals(443_000L, annual.totalSalesTzs)
+  }
+
+  @Test
+  fun stockAlertEngine_classifiesSpeciesAndEvaluatesThresholds() {
+    assertEquals(MeatSpecies.BEEF, StockAlertEngine.classifySpecies("Beef Fillet", "Fillet ya Ng'ombe", "Steak Cuts"))
+    assertEquals(MeatSpecies.GOAT, StockAlertEngine.classifySpecies("Goat Ribs", "Mbavu za Mbuzi", "Goat Cuts"))
+    assertEquals(MeatSpecies.LAMB, StockAlertEngine.classifySpecies("Lamb Tail", "Mkia wa Kondoo", "Other Meat Products"))
+
+    assertEquals(StockHealth.OUT_OF_STOCK, StockAlertEngine.evaluateHealth(0.0, 20.0))
+    assertEquals(StockHealth.LOW, StockAlertEngine.evaluateHealth(12.0, 20.0))
+    assertEquals(StockHealth.HEALTHY, StockAlertEngine.evaluateHealth(50.0, 20.0))
+
+    val products = listOf(
+      MeatProduct(id = "p1", name = "Beef Sirloin", category = "Steak Cuts", stockKg = 60.0, minStockKg = 20.0),
+      MeatProduct(id = "p2", name = "Goat Shoulder", category = "Goat Cuts", stockKg = 10.0, minStockKg = 20.0),
+      MeatProduct(id = "p3", name = "Lamb Tail", category = "Lamb Cuts", stockKg = 0.0, minStockKg = 15.0)
+    )
+    val summary = StockAlertEngine.summarizeWarehouse(products)
+    assertEquals(3, summary.totalCount)
+    assertEquals(1, summary.healthyCount)
+    assertEquals(1, summary.lowCount)
+    assertEquals(1, summary.outOfStockCount)
+    assertEquals(1, summary.beefCount)
+    assertEquals(1, summary.goatCount)
+    assertEquals(1, summary.lambCount)
+    assertEquals("p3", summary.alertProducts.first().id)
   }
 }

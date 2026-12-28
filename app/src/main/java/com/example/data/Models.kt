@@ -182,6 +182,8 @@ val MEAT_CATEGORIES = listOf(
     "Beef Carcass",
     "Beef Cuts",
     "Steak Cuts",
+    "Goat Cuts",
+    "Lamb Cuts",
     "Minced & Processed",
     "Offal",
     "Bones",

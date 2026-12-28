@@ -49,7 +49,10 @@ import com.example.data.ExpenseRecord
 import com.example.data.InventoryRecord
 import com.example.data.MeatOrder
 import com.example.data.MeatProduct
+import com.example.data.MeatSpecies
 import com.example.data.OrderStatus
+import com.example.data.StockAlertEngine
+import com.example.data.StockHealth
 import com.example.data.StockMovement
 import com.example.data.StockMovementType
 import com.example.data.UiState
@@ -70,10 +73,13 @@ fun InventoryExpensesScreen(
     strings: AppStrings,
     onRecordMovement: (MeatProduct, StockMovementType, Double, String, Boolean) -> Unit,
     onRecordExpense: (ExpenseCategory, String, Long, String, String) -> Unit,
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var showMoveDialog by remember { mutableStateOf(false) }
+    var preselectedProduct by remember { mutableStateOf<MeatProduct?>(null) }
+    var selectedSpecies by remember { mutableStateOf(MeatSpecies.ALL) }
     var showExpenseDialog by remember { mutableStateOf(false) }
 
     val products = (productsState as? UiState.Success)?.data.orEmpty()
@@ -81,6 +87,8 @@ fun InventoryExpensesScreen(
     val movements = (movementsState as? UiState.Success)?.data.orEmpty()
     val expenses = (expensesState as? UiState.Success)?.data.orEmpty()
     val orders = (ordersState as? UiState.Success)?.data.orEmpty()
+    val stockSummary = remember(products) { StockAlertEngine.summarizeWarehouse(products) }
+    val productsById = remember(products) { products.associateBy { it.id } }
 
     val revenue = orders.filter { it.status != OrderStatus.CANCELLED.name }.sumOf { it.totalTzs }
     val meatCosts = expenses.filter { it.category == ExpenseCategory.MEAT_PURCHASE.name }.sumOf { it.amountTzs }
@@ -112,6 +120,49 @@ fun InventoryExpensesScreen(
             ) {
                 when (tab) {
                     0 -> {
+                        if (products.isNotEmpty()) {
+                            item {
+                                WarehouseLowStockBanner(
+                                    summary = stockSummary,
+                                    products = products,
+                                    selectedSpecies = selectedSpecies,
+                                    isSw = strings.isSw,
+                                    onSelectSpecies = { selectedSpecies = it },
+                                    onNotifyResult = onShowMessage
+                                )
+                            }
+                            val filteredAlerts = stockSummary.alertProducts.filter { p ->
+                                selectedSpecies == MeatSpecies.ALL || StockAlertEngine.classifySpecies(p) == selectedSpecies
+                            }
+                            if (filteredAlerts.isNotEmpty()) {
+                                item {
+                                    SectionHeader(
+                                        if (strings.isSw) "Bidhaa Zinazohitaji Kuongezwa" else "Low & Out-of-Stock Cuts"
+                                    )
+                                }
+                                items(filteredAlerts, key = { "alert_${it.id}" }) { p ->
+                                    LowStockCutAlertCard(
+                                        product = p,
+                                        isSw = strings.isSw,
+                                        onRestock = {
+                                            preselectedProduct = p
+                                            showMoveDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        val filteredInventory = inventory.filter { inv ->
+                            if (selectedSpecies == MeatSpecies.ALL) true
+                            else {
+                                val matched = productsById[inv.productId]
+                                val species = if (matched != null) StockAlertEngine.classifySpecies(matched)
+                                else StockAlertEngine.classifySpecies(inv.productName)
+                                species == selectedSpecies
+                            }
+                        }
+
                         if (inventory.isEmpty()) {
                             item {
                                 EmptyStatePanel(
@@ -120,22 +171,46 @@ fun InventoryExpensesScreen(
                                     icon = Icons.Default.Inventory2
                                 )
                             }
+                        } else if (filteredInventory.isEmpty()) {
+                            item {
+                                EmptyStatePanel(
+                                    title = if (strings.isSw) "Hakuna bidhaa za aina hii" else "No warehouse items in this category",
+                                    message = if (strings.isSw) "Chagua 'Zote' kuona nyama zote ghalani." else "Select 'All' to view every beef, goat, and lamb cut in stock.",
+                                    icon = Icons.Default.Inventory2
+                                )
+                            }
                         } else {
-                            items(inventory, key = { it.id }) { inv ->
+                            item {
+                                SectionHeader(
+                                    if (strings.isSw) "Salio la Stoo Ghalani" else "Warehouse Stock Ledger"
+                                )
+                            }
+                            items(filteredInventory, key = { it.id }) { inv ->
+                                val matched = productsById[inv.productId]
+                                val species = if (matched != null) StockAlertEngine.classifySpecies(matched)
+                                else StockAlertEngine.classifySpecies(inv.productName)
+                                val currentKg = matched?.stockKg ?: inv.closingKg
+                                val minKg = matched?.minStockKg ?: 20.0
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(inv.productName, style = MaterialTheme.typography.titleSmall)
+                                            Text(inv.productName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                             Text(
                                                 "Closing: ${formatKg(inv.closingKg)}",
                                                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                         }
+                                        StockLevelBar(
+                                            stockKg = currentKg,
+                                            minStockKg = minKg,
+                                            isSw = strings.isSw,
+                                            showSpecies = species
+                                        )
                                         Text(
                                             "Open: ${formatKg(inv.openingKg)} • In: ${formatKg(inv.receivedKg)} • Sold: ${formatKg(inv.soldKg)}",
                                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono)
@@ -257,11 +332,16 @@ fun InventoryExpensesScreen(
     if (showMoveDialog) {
         RecordStockMovementDialog(
             products = products,
+            initialProduct = preselectedProduct,
             strings = strings,
-            onDismiss = { showMoveDialog = false },
+            onDismiss = {
+                showMoveDialog = false
+                preselectedProduct = null
+            },
             onSubmit = { p, type, kg, note, adds ->
                 onRecordMovement(p, type, kg, note, adds)
                 showMoveDialog = false
+                preselectedProduct = null
             }
         )
     }
@@ -280,11 +360,12 @@ fun InventoryExpensesScreen(
 @Composable
 private fun RecordStockMovementDialog(
     products: List<MeatProduct>,
+    initialProduct: MeatProduct?,
     strings: AppStrings,
     onDismiss: () -> Unit,
     onSubmit: (MeatProduct, StockMovementType, Double, String, Boolean) -> Unit
 ) {
-    var selectedProduct by remember { mutableStateOf(products.firstOrNull()) }
+    var selectedProduct by remember(initialProduct) { mutableStateOf(initialProduct ?: products.firstOrNull()) }
     var type by remember { mutableStateOf(StockMovementType.RECEIVED) }
     var kgText by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
