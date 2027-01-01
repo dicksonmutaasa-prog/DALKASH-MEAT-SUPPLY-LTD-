@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.AppStrings
+import com.example.data.CustomerDirectoryEntry
 import com.example.data.ExportManager
 import com.example.data.PaymentMethod
 import com.example.data.TanzaniaData
@@ -72,6 +73,9 @@ fun GuestCheckoutSection(
     items: List<GuestOrderLine>,
     restoredOrder: GuestSavedOrder? = null,
     onConsumeRestoredOrder: () -> Unit = {},
+    savedBuyers: List<CustomerDirectoryEntry> = emptyList(),
+    selectedBuyer: CustomerDirectoryEntry? = null,
+    onConsumeSelectedBuyer: () -> Unit = {},
     onOrderSaved: (GuestSavedOrder) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -105,6 +109,23 @@ fun GuestCheckoutSection(
         preferredPayment = PaymentMethod.entries.firstOrNull { it.name == restored.preferredPayment } ?: PaymentMethod.MPESA
         savedNotice = false
         onConsumeRestoredOrder()
+    }
+
+    LaunchedEffect(selectedBuyer?.id) {
+        val buyer = selectedBuyer ?: return@LaunchedEffect
+        priceTier = if (buyer.isWholesale) "WHOLESALE" else "RETAIL"
+        fulfillment = "DELIVERY"
+        customerName = buyer.businessName.ifBlank { buyer.fullName }
+        customerPhone = buyer.phone.ifBlank { "+255" }
+        region = buyer.region.ifBlank { "Dar es Salaam" }
+        district = buyer.district.ifBlank { TanzaniaData.districtsFor(region).firstOrNull().orEmpty() }
+        selectedArea = if (region.equals("Dar es Salaam", ignoreCase = true)) {
+            TanzaniaData.areasForDarDistrict(district).firstOrNull { buyer.streetAddress.contains(it, ignoreCase = true) }
+                ?: TanzaniaData.areasForDarDistrict(district).firstOrNull().orEmpty()
+        } else ""
+        street = buyer.streetAddress
+        savedNotice = false
+        onConsumeSelectedBuyer()
     }
 
     val isDar = region == "Dar es Salaam"
@@ -166,6 +187,40 @@ fun GuestCheckoutSection(
                         shape = SegmentedButtonDefaults.itemShape(1, 2),
                         modifier = Modifier.testTag("guest_fulfillment_collection")
                     ) { Text(s.collection) }
+                }
+
+                if (savedBuyers.isNotEmpty()) {
+                    Text(
+                        text = if (s.isSw) "Chagua mnunuzi aliyehifadhiwa:" else "Quick-fill from Buyer Directory:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        savedBuyers.take(6).forEach { buyer ->
+                            FilterChip(
+                                selected = customerPhone == buyer.phone && buyer.phone.isNotBlank(),
+                                onClick = {
+                                    priceTier = if (buyer.isWholesale) "WHOLESALE" else "RETAIL"
+                                    fulfillment = "DELIVERY"
+                                    customerName = buyer.businessName.ifBlank { buyer.fullName }
+                                    customerPhone = buyer.phone.ifBlank { "+255" }
+                                    region = buyer.region.ifBlank { "Dar es Salaam" }
+                                    district = buyer.district.ifBlank { TanzaniaData.districtsFor(region).firstOrNull().orEmpty() }
+                                    selectedArea = if (region.equals("Dar es Salaam", ignoreCase = true)) {
+                                        TanzaniaData.areasForDarDistrict(district).firstOrNull { buyer.streetAddress.contains(it, ignoreCase = true) }
+                                            ?: TanzaniaData.areasForDarDistrict(district).firstOrNull().orEmpty()
+                                    } else ""
+                                    street = buyer.streetAddress
+                                    savedNotice = false
+                                },
+                                label = { Text("${buyer.businessName.ifBlank { buyer.fullName }} (${buyer.district})") },
+                                modifier = Modifier.testTag("guest_checkout_buyer_${buyer.id}")
+                            )
+                        }
+                    }
                 }
 
                 OutlinedTextField(

@@ -463,6 +463,22 @@ class DalkashViewModel(
             .onFailure { _toast.emit(extractFirestoreMessage(it, "Failed to register customer.")) }
     }
 
+    fun updateCustomer(
+        customer: CustomerRecord,
+        name: String, business: String, phone: String, whatsapp: String,
+        region: String, district: String, street: String, category: CustomerCategory
+    ) = launchBusy {
+        opsRepo.updateCustomer(customer, name, business, phone, whatsapp, region, district, street, category)
+            .onSuccess { _toast.emit("Customer '$name' updated.") }
+            .onFailure { _toast.emit(extractFirestoreMessage(it, "Failed to update customer.")) }
+    }
+
+    fun deleteCustomer(customer: CustomerRecord) = launchBusy {
+        opsRepo.deleteCustomer(customer)
+            .onSuccess { _toast.emit("Customer '${customer.fullName}' removed.") }
+            .onFailure { _toast.emit(extractFirestoreMessage(it, "Only administrators can delete customers.")) }
+    }
+
     fun submitPayment(order: MeatOrder, method: PaymentMethod, ref: String, amount: Long, notes: String) = launchBusy {
         opsRepo.submitPaymentForVerification(order, method, ref, amount, notes)
             .onSuccess { _toast.emit("Payment submitted (Pending Verification).") }

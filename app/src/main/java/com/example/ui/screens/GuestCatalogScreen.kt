@@ -54,6 +54,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +80,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.AppStrings
 import com.example.data.CustomerCategory
+import com.example.data.CustomerDirectoryEngine
+import com.example.data.CustomerDirectoryEntry
+import com.example.data.LocalCustomerDirectoryStore
 import com.example.data.PaymentMethod
 import com.example.data.TanzaniaData
 import com.example.data.formatKg
@@ -142,6 +148,8 @@ fun GuestCatalogScreen(
     var nextItemId by remember { mutableStateOf(1L) }
     var savedOrders by remember { mutableStateOf(GuestReorderStore.loadAll(context)) }
     var pendingRestoreOrder by remember { mutableStateOf<GuestSavedOrder?>(null) }
+    var savedBuyers by remember { mutableStateOf(LocalCustomerDirectoryStore.loadAll(context)) }
+    var pendingSelectedBuyer by remember { mutableStateOf<CustomerDirectoryEntry?>(null) }
 
     fun restoreSavedOrder(order: GuestSavedOrder) {
         estimateItems.clear()
@@ -272,6 +280,9 @@ fun GuestCatalogScreen(
                         savedOrders = savedOrders,
                         restoredOrder = pendingRestoreOrder,
                         onConsumeRestoredOrder = { pendingRestoreOrder = null },
+                        savedBuyers = savedBuyers,
+                        selectedBuyer = pendingSelectedBuyer,
+                        onConsumeSelectedBuyer = { pendingSelectedBuyer = null },
                         onOrderSaved = { order ->
                             savedOrders = GuestReorderStore.save(context, order)
                         },
@@ -285,7 +296,20 @@ fun GuestCatalogScreen(
                         onRemoveItem = { id -> estimateItems.removeAll { it.id == id } },
                         onClearAll = { estimateItems.clear() }
                     )
-                    2 -> GuestDeliveryTab(s = s)
+                    2 -> GuestDeliveryTab(
+                        s = s,
+                        savedBuyers = savedBuyers,
+                        onSaveBuyer = { entry ->
+                            savedBuyers = LocalCustomerDirectoryStore.upsert(context, entry)
+                        },
+                        onDeleteBuyer = { id ->
+                            savedBuyers = LocalCustomerDirectoryStore.delete(context, id)
+                        },
+                        onUseBuyerForOrder = { buyer ->
+                            pendingSelectedBuyer = buyer
+                            selectedTab = 1
+                        }
+                    )
                     3 -> GuestPaymentsInfoTab(s = s)
                     else -> GuestReportsTab(s = s, savedOrders = savedOrders)
                 }
@@ -474,6 +498,9 @@ private fun GuestCalculatorTab(
     savedOrders: List<GuestSavedOrder>,
     restoredOrder: GuestSavedOrder?,
     onConsumeRestoredOrder: () -> Unit,
+    savedBuyers: List<CustomerDirectoryEntry>,
+    selectedBuyer: CustomerDirectoryEntry?,
+    onConsumeSelectedBuyer: () -> Unit,
     onOrderSaved: (GuestSavedOrder) -> Unit,
     onReorder: (GuestSavedOrder) -> Unit,
     onDeleteSaved: (GuestSavedOrder) -> Unit,
@@ -675,6 +702,9 @@ private fun GuestCalculatorTab(
                     items = items.map { GuestOrderLine(it.id, it.name, it.kg, it.pricePerKg) },
                     restoredOrder = restoredOrder,
                     onConsumeRestoredOrder = onConsumeRestoredOrder,
+                    savedBuyers = savedBuyers,
+                    selectedBuyer = selectedBuyer,
+                    onConsumeSelectedBuyer = onConsumeSelectedBuyer,
                     onOrderSaved = onOrderSaved
                 )
             }
@@ -684,7 +714,14 @@ private fun GuestCalculatorTab(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun GuestDeliveryTab(s: AppStrings) {
+private fun GuestDeliveryTab(
+    s: AppStrings,
+    savedBuyers: List<CustomerDirectoryEntry>,
+    onSaveBuyer: (CustomerDirectoryEntry) -> Unit,
+    onDeleteBuyer: (String) -> Unit,
+    onUseBuyerForOrder: (CustomerDirectoryEntry) -> Unit
+) {
+    var subTab by remember { mutableIntStateOf(0) } // 0 = Buyer Directory, 1 = Rates & Coverage
     var expanded by remember { mutableStateOf(false) }
     var selectedRegion by remember { mutableStateOf("Dar es Salaam") }
     var selectedDarDistrict by remember { mutableStateOf("Ilala") }
@@ -696,24 +733,126 @@ private fun GuestDeliveryTab(s: AppStrings) {
     val phoneValid = remember(phoneInput) { TanzaniaData.isValidTzPhone(phoneInput) }
     val districts = remember(selectedRegion) { TanzaniaData.districtsFor(selectedRegion) }
 
+    var searchQuery by remember { mutableStateOf("") }
+    var wholesaleOnly by remember { mutableStateOf(false) }
+    var districtFilter by remember { mutableStateOf(CustomerDirectoryEngine.DISTRICT_ALL) }
+    var categoryFilter by remember { mutableStateOf<CustomerCategory?>(null) }
+    var showAddBuyer by remember { mutableStateOf(false) }
+    var editingBuyer by remember { mutableStateOf<CustomerDirectoryEntry?>(null) }
+    var deletingBuyer by remember { mutableStateOf<CustomerDirectoryEntry?>(null) }
+
+    val summary = remember(savedBuyers) { CustomerDirectoryEngine.summarize(savedBuyers) }
+    val filteredBuyers = remember(savedBuyers, searchQuery, wholesaleOnly, districtFilter, categoryFilter) {
+        CustomerDirectoryEngine.filter(
+            entries = savedBuyers,
+            query = searchQuery,
+            wholesaleOnly = wholesaleOnly,
+            districtFilter = districtFilter,
+            categoryFilter = categoryFilter
+        )
+    }
+    val hasActiveFilters = searchQuery.isNotBlank() || wholesaleOnly ||
+        districtFilter != CustomerDirectoryEngine.DISTRICT_ALL || categoryFilter != null
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (selectedRegion == "Dar es Salaam") {
-            item {
-                DarDistrictRateTableCard(
-                    selectedDistrict = selectedDarDistrict,
-                    selectedArea = selectedDarArea,
-                    isSw = s.isSw,
-                    onSelectDistrict = { newDistrict ->
-                        selectedDarDistrict = newDistrict
-                        selectedDarArea = TanzaniaData.areasForDarDistrict(newDistrict).firstOrNull().orEmpty()
-                    },
-                    onSelectArea = { selectedDarArea = it }
-                )
+        item {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    modifier = Modifier.testTag("guest_delivery_subtab_buyers")
+                ) {
+                    val label = if (s.isSw) "Wateja" else "Buyers"
+                    Text(if (savedBuyers.isEmpty()) label else "$label (${savedBuyers.size})", maxLines = 1)
+                }
+                SegmentedButton(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    modifier = Modifier.testTag("guest_delivery_subtab_rates")
+                ) {
+                    Text(if (s.isSw) "Viwango & Mikoa" else "Rates & Map", maxLines = 1)
+                }
             }
         }
+
+        if (subTab == 0) {
+            item {
+                CustomerDirectoryHeaderCard(
+                    summary = summary,
+                    filteredEntries = filteredBuyers,
+                    showOutstandingBalance = false,
+                    isSw = s.isSw,
+                    testTagPrefix = "guest_dir",
+                    onAddClick = { showAddBuyer = true },
+                    onDistrictShortcut = { d ->
+                        districtFilter = if (districtFilter.equals(d, ignoreCase = true)) {
+                            CustomerDirectoryEngine.DISTRICT_ALL
+                        } else d
+                    }
+                )
+            }
+            item {
+                CustomerDirectoryFilterBar(
+                    searchQuery = searchQuery,
+                    onSearchChange = { searchQuery = it },
+                    wholesaleOnly = wholesaleOnly,
+                    onToggleWholesaleOnly = { wholesaleOnly = !wholesaleOnly },
+                    districtFilter = districtFilter,
+                    onDistrictFilterChange = { districtFilter = it },
+                    categoryFilter = categoryFilter,
+                    onCategoryFilterChange = { categoryFilter = it },
+                    isSw = s.isSw,
+                    testTagPrefix = "guest_dir"
+                )
+            }
+            if (filteredBuyers.isEmpty()) {
+                item {
+                    BuyerDirectoryEmptyState(
+                        hasActiveFilters = hasActiveFilters,
+                        isSw = s.isSw,
+                        onClearFilters = {
+                            searchQuery = ""
+                            wholesaleOnly = false
+                            districtFilter = CustomerDirectoryEngine.DISTRICT_ALL
+                            categoryFilter = null
+                        },
+                        onAddFirst = { showAddBuyer = true }
+                    )
+                }
+            } else {
+                items(filteredBuyers, key = { it.id }) { entry ->
+                    BuyerDirectoryCard(
+                        entry = entry,
+                        isSw = s.isSw,
+                        canEdit = true,
+                        canDelete = true,
+                        testTagPrefix = "guest_dir",
+                        onEdit = { editingBuyer = entry },
+                        onDelete = { deletingBuyer = entry },
+                        onSelectForOrder = { onUseBuyerForOrder(entry) }
+                    )
+                }
+            }
+        } else {
+            if (selectedRegion == "Dar es Salaam") {
+                item {
+                    DarDistrictRateTableCard(
+                        selectedDistrict = selectedDarDistrict,
+                        selectedArea = selectedDarArea,
+                        isSw = s.isSw,
+                        onSelectDistrict = { newDistrict ->
+                            selectedDarDistrict = newDistrict
+                            selectedDarArea = TanzaniaData.areasForDarDistrict(newDistrict).firstOrNull().orEmpty()
+                        },
+                        onSelectArea = { selectedDarArea = it }
+                    )
+                }
+            }
 
         item {
             Card(
@@ -861,6 +1000,63 @@ private fun GuestDeliveryTab(s: AppStrings) {
                 }
             }
         }
+        }
+    }
+
+    if (showAddBuyer) {
+        AddEditBuyerDialog(
+            strings = s,
+            existing = null,
+            onDismiss = { showAddBuyer = false }
+        ) { name, biz, phone, wa, reg, dist, street, cat ->
+            onSaveBuyer(
+                CustomerDirectoryEntry(
+                    id = "local_buyer_${System.currentTimeMillis()}",
+                    fullName = name,
+                    businessName = biz,
+                    phone = phone,
+                    whatsapp = wa,
+                    region = reg,
+                    district = dist,
+                    streetAddress = street,
+                    category = cat.name,
+                    isCloudBacked = false
+                )
+            )
+            showAddBuyer = false
+        }
+    }
+    editingBuyer?.let { target ->
+        AddEditBuyerDialog(
+            strings = s,
+            existing = target,
+            onDismiss = { editingBuyer = null }
+        ) { name, biz, phone, wa, reg, dist, street, cat ->
+            onSaveBuyer(
+                target.copy(
+                    fullName = name,
+                    businessName = biz,
+                    phone = phone,
+                    whatsapp = wa,
+                    region = reg,
+                    district = dist,
+                    streetAddress = street,
+                    category = cat.name
+                )
+            )
+            editingBuyer = null
+        }
+    }
+    deletingBuyer?.let { target ->
+        ConfirmDeleteBuyerDialog(
+            entry = target,
+            isSw = s.isSw,
+            onDismiss = { deletingBuyer = null },
+            onConfirm = {
+                onDeleteBuyer(target.id)
+                deletingBuyer = null
+            }
+        )
     }
 }
 
@@ -972,6 +1168,14 @@ private fun GuestPaymentsInfoTab(s: AppStrings) {
                     }
                 }
             }
+        }
+
+        item {
+            MobileMoneyTrackerSection(
+                availableOrderRefs = emptyList(),
+                isSw = s.isSw,
+                testTagPrefix = "guest_mm_tracker"
+            )
         }
     }
 }

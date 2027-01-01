@@ -75,6 +75,46 @@ class DalkashOpsRepository(
         ref.id
     }
 
+    suspend fun updateCustomer(
+        customer: CustomerRecord,
+        fullName: String,
+        businessName: String,
+        phone: String,
+        whatsapp: String,
+        region: String,
+        district: String,
+        streetAddress: String,
+        category: CustomerCategory
+    ): Result<Unit> = core.runCatchingFirestore(OperationType.UPDATE, "customers/${customer.id}") {
+        val uid = requireUid()
+        require(customer.id.isNotBlank()) { "Customer ID is required." }
+        require(fullName.isNotBlank()) { "Customer name is required." }
+        val normPhone = TanzaniaData.normalizeTzPhone(phone)
+        require(normPhone.length >= 6) { "Valid Tanzania phone (+255...) is required." }
+        val normWa = if (whatsapp.isNotBlank()) TanzaniaData.normalizeTzPhone(whatsapp) else ""
+        val updates = mapOf(
+            "fullName" to fullName.trim().take(120),
+            "businessName" to businessName.trim().take(140),
+            "phone" to normPhone.take(30),
+            "whatsapp" to normWa.take(30),
+            "region" to region.trim().ifBlank { "Dar es Salaam" }.take(60),
+            "district" to district.trim().ifBlank { "Ilala" }.take(60),
+            "streetAddress" to streetAddress.trim().take(200),
+            "category" to category.name,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        db.collection("customers").document(customer.id).update(updates).await()
+        core.writeAudit(uid, "UPDATE_CUSTOMER", "customer", customer.id, "Updated ${fullName.trim()} ($district, $region)")
+    }
+
+    suspend fun deleteCustomer(customer: CustomerRecord): Result<Unit> =
+        core.runCatchingFirestore(OperationType.DELETE, "customers/${customer.id}") {
+            val uid = requireUid()
+            require(customer.id.isNotBlank()) { "Customer ID is required." }
+            db.collection("customers").document(customer.id).delete().await()
+            core.writeAudit(uid, "DELETE_CUSTOMER", "customer", customer.id, "Removed ${customer.fullName}")
+        }
+
     // ---- Inventory & Stock Movements ----
     fun observeInventory(): Flow<List<InventoryRecord>> =
         db.collection("inventory").snapshots()

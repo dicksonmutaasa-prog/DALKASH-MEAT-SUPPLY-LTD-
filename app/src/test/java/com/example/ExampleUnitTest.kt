@@ -1,13 +1,19 @@
 package com.example
 
+import com.example.data.CustomerCategory
+import com.example.data.CustomerDirectoryEngine
+import com.example.data.CustomerDirectoryEntry
 import com.example.data.MeatProduct
 import com.example.data.MeatSpecies
+import com.example.data.MobileMoneyProvider
+import com.example.data.MobileMoneyWebhookEngine
 import com.example.data.SalesPeriod
 import com.example.data.SalesRecordInput
 import com.example.data.SalesReportEngine
 import com.example.data.StockAlertEngine
 import com.example.data.StockHealth
 import com.example.data.TanzaniaData
+import com.example.data.TxTrackStatus
 import java.util.Calendar
 import org.junit.Assert.*
 import org.junit.Test
@@ -111,5 +117,95 @@ class ExampleUnitTest {
     assertEquals(1, summary.goatCount)
     assertEquals(1, summary.lambCount)
     assertEquals("p3", summary.alertProducts.first().id)
+  }
+
+  @Test
+  fun mobileMoneyWebhookEngine_handlesLifecycleSignatureAndIdempotency() {
+    val tx0 = MobileMoneyWebhookEngine.createTransaction(
+      orderNumber = "DLK-101",
+      provider = MobileMoneyProvider.MPESA,
+      phoneTz = "0712345678",
+      amountTzs = 85_000L,
+      nowMs = 1_700_000_000_000L
+    )
+    assertEquals("+255712345678", tx0.phoneTz)
+    assertEquals(TxTrackStatus.INITIATED, tx0.status)
+    assertTrue(tx0.reference.startsWith("MP-"))
+    assertTrue(tx0.events.first().signaturePreview.startsWith("sha256="))
+
+    val tx1 = MobileMoneyWebhookEngine.applySimulatedWebhook(tx0, TxTrackStatus.PENDING_PIN, nowMs = 1_700_000_005_000L)
+    assertEquals(TxTrackStatus.PENDING_PIN, tx1.status)
+
+    val tx2 = MobileMoneyWebhookEngine.applySimulatedWebhook(tx1, TxTrackStatus.CONFIRMED, nowMs = 1_700_000_020_000L)
+    assertEquals(TxTrackStatus.CONFIRMED, tx2.status)
+
+    val txDup = MobileMoneyWebhookEngine.applySimulatedWebhook(
+      tx2,
+      TxTrackStatus.FAILED,
+      nowMs = 1_700_000_025_000L,
+      replayLastEventId = true
+    )
+    assertEquals(TxTrackStatus.CONFIRMED, txDup.status)
+    assertTrue(txDup.events.last().isDuplicateIgnored)
+
+    val txRev = MobileMoneyWebhookEngine.applySimulatedWebhook(txDup, TxTrackStatus.REVERSED, nowMs = 1_700_000_050_000L)
+    assertEquals(TxTrackStatus.REVERSED, txRev.status)
+  }
+
+  @Test
+  fun customerDirectoryEngine_filtersAndSummarizesWholesaleBuyers() {
+    val entries = listOf(
+      CustomerDirectoryEntry(
+        id = "c1", fullName = "Juma Bakari", businessName = "Kariakoo Prime Butchery",
+        phone = "+255712345678", whatsapp = "+255712345678",
+        region = "Dar es Salaam", district = "Ilala", streetAddress = "Kariakoo, Swahili St",
+        category = CustomerCategory.BUTCHERY.name, outstandingBalanceTzs = 120_000L
+      ),
+      CustomerDirectoryEntry(
+        id = "c2", fullName = "Amina Hassan", businessName = "Sea Cliff Grill",
+        phone = "+255754111222", whatsapp = "",
+        region = "Dar es Salaam", district = "Kinondoni", streetAddress = "Masaki, Haile Selassie Rd",
+        category = CustomerCategory.HOTEL.name, outstandingBalanceTzs = 80_000L
+      ),
+      CustomerDirectoryEntry(
+        id = "c3", fullName = "Peter Mollel", businessName = "",
+        phone = "+255786333444", whatsapp = "",
+        region = "Dar es Salaam", district = "Temeke", streetAddress = "Mbagala Rangi Tatu",
+        category = CustomerCategory.INDIVIDUAL.name, outstandingBalanceTzs = 0L
+      ),
+      CustomerDirectoryEntry(
+        id = "c4", fullName = "Neema Joseph", businessName = "Arusha Meat Mart",
+        phone = "+255765999000", whatsapp = "",
+        region = "Arusha", district = "Arusha City", streetAddress = "Clock Tower",
+        category = CustomerCategory.SUPERMARKET.name, outstandingBalanceTzs = 50_000L
+      )
+    )
+
+    val summary = CustomerDirectoryEngine.summarize(entries)
+    assertEquals(4, summary.totalCount)
+    assertEquals(3, summary.wholesaleCount)
+    assertEquals(3, summary.darCount)
+    assertEquals(250_000L, summary.totalOutstandingTzs)
+    assertEquals(1, summary.darDistrictCounts["Ilala"])
+    assertEquals(1, summary.darDistrictCounts["Kinondoni"])
+    assertEquals(1, summary.darDistrictCounts["Temeke"])
+    assertEquals(1, summary.otherRegionCount)
+
+    // Wholesale filter excludes individual retail buyer
+    val wholesale = CustomerDirectoryEngine.filter(entries, "", wholesaleOnly = true, CustomerDirectoryEngine.DISTRICT_ALL, null)
+    assertEquals(3, wholesale.size)
+
+    // Dar district filter
+    val ilala = CustomerDirectoryEngine.filter(entries, "", false, "Ilala", null)
+    assertEquals(listOf("c1"), ilala.map { it.id })
+    assertEquals(7_000L, ilala.first().deliveryQuote.feeTzs) // Kariakoo core discount
+
+    // Phone digit search
+    val byPhone = CustomerDirectoryEngine.filter(entries, "754111", false, CustomerDirectoryEngine.DISTRICT_ALL, null)
+    assertEquals(listOf("c2"), byPhone.map { it.id })
+
+    // Other regions filter
+    val other = CustomerDirectoryEngine.filter(entries, "", false, CustomerDirectoryEngine.DISTRICT_OTHER, null)
+    assertEquals(listOf("c4"), other.map { it.id })
   }
 }

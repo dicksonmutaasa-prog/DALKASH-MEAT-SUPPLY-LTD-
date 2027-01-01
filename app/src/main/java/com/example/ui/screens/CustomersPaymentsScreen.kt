@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.AlertDialog
@@ -30,7 +28,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
@@ -45,10 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.AppStrings
 import com.example.data.CustomerCategory
+import com.example.data.CustomerDirectoryEngine
+import com.example.data.CustomerDirectoryEntry
 import com.example.data.CustomerRecord
 import com.example.data.ExportManager
 import com.example.data.MeatOrder
@@ -56,7 +54,9 @@ import com.example.data.PaymentMethod
 import com.example.data.PaymentRecord
 import com.example.data.PaymentRecordStatus
 import com.example.data.UiState
+import com.example.data.UserRole
 import com.example.data.formatTzs
+import com.example.data.toDirectoryEntry
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSuccess
@@ -66,8 +66,11 @@ fun CustomersPaymentsScreen(
     customersState: UiState<List<CustomerRecord>>,
     paymentsState: UiState<List<PaymentRecord>>,
     ordersState: UiState<List<MeatOrder>>,
+    currentRole: UserRole,
     strings: AppStrings,
     onRegisterCustomer: (String, String, String, String, String, String, String, CustomerCategory) -> Unit,
+    onUpdateCustomer: (CustomerRecord, String, String, String, String, String, String, String, CustomerCategory) -> Unit,
+    onDeleteCustomer: (CustomerRecord) -> Unit,
     onRecordPayment: (MeatOrder, PaymentMethod, String, Long, String) -> Unit,
     onVerifyPayment: (PaymentRecord, MeatOrder?, Boolean, String) -> Unit,
     modifier: Modifier = Modifier
@@ -75,21 +78,46 @@ fun CustomersPaymentsScreen(
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var showAddCustomer by remember { mutableStateOf(false) }
+    var editingCustomer by remember { mutableStateOf<CustomerRecord?>(null) }
+    var deletingCustomer by remember { mutableStateOf<CustomerRecord?>(null) }
     var showRecordPayment by remember { mutableStateOf(false) }
+
+    var searchQuery by remember { mutableStateOf("") }
+    var wholesaleOnly by remember { mutableStateOf(false) }
+    var districtFilter by remember { mutableStateOf(CustomerDirectoryEngine.DISTRICT_ALL) }
+    var categoryFilter by remember { mutableStateOf<CustomerCategory?>(null) }
 
     val customers = (customersState as? UiState.Success)?.data.orEmpty()
     val payments = (paymentsState as? UiState.Success)?.data.orEmpty()
     val orders = (ordersState as? UiState.Success)?.data.orEmpty()
+    val isAdmin = currentRole.isAdminRole()
+
+    val customerById = remember(customers) { customers.associateBy { it.id } }
+    val allEntries = remember(customers) { customers.map { it.toDirectoryEntry() } }
+    val summary = remember(allEntries) { CustomerDirectoryEngine.summarize(allEntries) }
+    val filteredEntries = remember(allEntries, searchQuery, wholesaleOnly, districtFilter, categoryFilter) {
+        CustomerDirectoryEngine.filter(
+            entries = allEntries,
+            query = searchQuery,
+            wholesaleOnly = wholesaleOnly,
+            districtFilter = districtFilter,
+            categoryFilter = categoryFilter
+        )
+    }
+    val hasActiveFilters = searchQuery.isNotBlank() || wholesaleOnly ||
+        districtFilter != CustomerDirectoryEngine.DISTRICT_ALL || categoryFilter != null
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { if (tab == 0) showAddCustomer = true else showRecordPayment = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add entry")
+            if (tab < 2) {
+                FloatingActionButton(
+                    onClick = { if (tab == 0) showAddCustomer = true else showRecordPayment = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add entry")
+                }
             }
         }
     ) { innerPadding ->
@@ -97,6 +125,7 @@ fun CustomersPaymentsScreen(
             PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(strings.totalCustomers) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(if (strings.isSw) "Malipo" else "Payments") })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(if (strings.isSw) "Ufuatiliaji" else "Tracker") })
             }
 
             LazyColumn(
@@ -106,60 +135,90 @@ fun CustomersPaymentsScreen(
             ) {
                 when (tab) {
                     0 -> {
-                        if (customers.isEmpty()) {
+                        item {
+                            CustomerDirectoryHeaderCard(
+                                summary = summary,
+                                filteredEntries = filteredEntries,
+                                showOutstandingBalance = true,
+                                isSw = strings.isSw,
+                                testTagPrefix = "admin_dir",
+                                onAddClick = { showAddCustomer = true },
+                                onDistrictShortcut = { d ->
+                                    districtFilter = if (districtFilter.equals(d, ignoreCase = true)) {
+                                        CustomerDirectoryEngine.DISTRICT_ALL
+                                    } else d
+                                }
+                            )
+                        }
+                        item {
+                            CustomerDirectoryFilterBar(
+                                searchQuery = searchQuery,
+                                onSearchChange = { searchQuery = it },
+                                wholesaleOnly = wholesaleOnly,
+                                onToggleWholesaleOnly = { wholesaleOnly = !wholesaleOnly },
+                                districtFilter = districtFilter,
+                                onDistrictFilterChange = { districtFilter = it },
+                                categoryFilter = categoryFilter,
+                                onCategoryFilterChange = { categoryFilter = it },
+                                isSw = strings.isSw,
+                                testTagPrefix = "admin_dir"
+                            )
+                        }
+                        if (filteredEntries.isEmpty()) {
                             item {
-                                EmptyStatePanel(
-                                    title = "No registered customers yet",
-                                    message = "Tap + to register butcheries, hotels, restaurants, supermarkets, meat traders, institutions, or individuals.",
-                                    icon = Icons.Default.Groups
+                                BuyerDirectoryEmptyState(
+                                    hasActiveFilters = hasActiveFilters,
+                                    isSw = strings.isSw,
+                                    onClearFilters = {
+                                        searchQuery = ""
+                                        wholesaleOnly = false
+                                        districtFilter = CustomerDirectoryEngine.DISTRICT_ALL
+                                        categoryFilter = null
+                                    },
+                                    onAddFirst = { showAddCustomer = true }
                                 )
                             }
                         } else {
-                            items(customers, key = { it.id }) { c ->
-                                val cat = CustomerCategory.fromRaw(c.category)
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(c.fullName, style = MaterialTheme.typography.titleSmall)
-                                            StatusPill(cat.labelEn, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
-                                        }
-                                        if (c.businessName.isNotBlank()) {
-                                            Text(c.businessName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Text("${c.phone} • ${c.district}, ${c.region}", style = MaterialTheme.typography.bodySmall)
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                "Balance: ${formatTzs(c.outstandingBalanceTzs)}",
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                            OutlinedButton(onClick = {
-                                                val related = orders.filter { it.customerPhone == c.phone || it.customerName.equals(c.fullName, ignoreCase = true) }
-                                                val pdf = ExportManager.generateBrandedPdf(
-                                                    context = context,
-                                                    fileName = "Statement_${c.fullName.replace(" ", "_")}.pdf",
-                                                    title = "CUSTOMER STATEMENT",
-                                                    subtitle = "${c.fullName} (${cat.labelEn})",
-                                                    metaLines = listOf("Phone" to c.phone, "Business" to c.businessName.ifBlank { "-" }, "Address" to "${c.streetAddress}, ${c.district}, ${c.region}"),
-                                                    headers = listOf("Order #", "Total", "Paid", "Status"),
-                                                    rows = related.map { listOf(it.orderNumber, formatTzs(it.totalTzs), formatTzs(it.paidTzs), it.paymentStatus) },
-                                                    footerTotals = listOf(
-                                                        "Total Orders" to related.size.toString(),
-                                                        "Outstanding" to formatTzs(related.sumOf { (it.totalTzs - it.paidTzs).coerceAtLeast(0L) })
-                                                    )
-                                                )
-                                                ExportManager.shareFile(context, pdf, "application/pdf", "Customer Statement")
-                                            }) {
-                                                Icon(Icons.Default.PictureAsPdf, null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Statement")
+                            items(filteredEntries, key = { it.id }) { entry ->
+                                val record = customerById[entry.id]
+                                val cat = entry.parsedCategory
+                                BuyerDirectoryCard(
+                                    entry = entry,
+                                    isSw = strings.isSw,
+                                    canEdit = record != null,
+                                    canDelete = isAdmin && record != null,
+                                    testTagPrefix = "admin_dir",
+                                    onEdit = { editingCustomer = record },
+                                    onDelete = { deletingCustomer = record },
+                                    onStatementPdf = if (record != null) {
+                                        {
+                                            val related = orders.filter {
+                                                it.customerPhone == record.phone ||
+                                                    it.customerName.equals(record.fullName, ignoreCase = true)
                                             }
+                                            val pdf = ExportManager.generateBrandedPdf(
+                                                context = context,
+                                                fileName = "Statement_${record.fullName.replace(" ", "_")}.pdf",
+                                                title = "CUSTOMER STATEMENT",
+                                                subtitle = "${record.fullName} (${cat.labelEn})",
+                                                metaLines = listOf(
+                                                    "Phone" to record.phone,
+                                                    "Business" to record.businessName.ifBlank { "-" },
+                                                    "Address" to entry.formattedAddress
+                                                ),
+                                                headers = listOf("Order #", "Total", "Paid", "Status"),
+                                                rows = related.map {
+                                                    listOf(it.orderNumber, formatTzs(it.totalTzs), formatTzs(it.paidTzs), it.paymentStatus)
+                                                },
+                                                footerTotals = listOf(
+                                                    "Total Orders" to related.size.toString(),
+                                                    "Outstanding" to formatTzs(related.sumOf { (it.totalTzs - it.paidTzs).coerceAtLeast(0L) })
+                                                )
+                                            )
+                                            ExportManager.shareFile(context, pdf, "application/pdf", "Customer Statement")
                                         }
-                                    }
-                                }
+                                    } else null
+                                )
                             }
                         }
                     }
@@ -241,16 +300,55 @@ fun CustomersPaymentsScreen(
                             }
                         }
                     }
+                    2 -> {
+                        val orderRefs = orders
+                            .filter { it.status != "CANCELLED" }
+                            .sortedByDescending { it.totalTzs > it.paidTzs }
+                            .take(6)
+                            .map { it.orderNumber to (it.totalTzs - it.paidTzs).coerceAtLeast(it.totalTzs) }
+                        item {
+                            MobileMoneyTrackerSection(
+                                availableOrderRefs = orderRefs,
+                                isSw = strings.isSw,
+                                testTagPrefix = "admin_mm_tracker"
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
     if (showAddCustomer) {
-        AddCustomerDialog(strings, onDismiss = { showAddCustomer = false }) { name, biz, phone, wa, reg, dist, street, cat ->
+        AddEditBuyerDialog(
+            strings = strings,
+            existing = null,
+            onDismiss = { showAddCustomer = false }
+        ) { name, biz, phone, wa, reg, dist, street, cat ->
             onRegisterCustomer(name, biz, phone, wa, reg, dist, street, cat)
             showAddCustomer = false
         }
+    }
+    editingCustomer?.let { target ->
+        AddEditBuyerDialog(
+            strings = strings,
+            existing = target.toDirectoryEntry(),
+            onDismiss = { editingCustomer = null }
+        ) { name, biz, phone, wa, reg, dist, street, cat ->
+            onUpdateCustomer(target, name, biz, phone, wa, reg, dist, street, cat)
+            editingCustomer = null
+        }
+    }
+    deletingCustomer?.let { target ->
+        ConfirmDeleteBuyerDialog(
+            entry = target.toDirectoryEntry(),
+            isSw = strings.isSw,
+            onDismiss = { deletingCustomer = null },
+            onConfirm = {
+                onDeleteCustomer(target)
+                deletingCustomer = null
+            }
+        )
     }
     if (showRecordPayment) {
         val unpaidOrders = orders.filter { it.totalTzs > it.paidTzs }
@@ -274,48 +372,4 @@ fun CustomersPaymentsScreen(
             )
         }
     }
-}
-
-@Composable
-private fun AddCustomerDialog(
-    strings: AppStrings,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, String, CustomerCategory) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var biz by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("+255") }
-    var wa by remember { mutableStateOf("+255") }
-    var region by remember { mutableStateOf("Dar es Salaam") }
-    var district by remember { mutableStateOf("Ilala") }
-    var street by remember { mutableStateOf("") }
-    var cat by remember { mutableStateOf(CustomerCategory.BUTCHERY) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Register Customer") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { OutlinedTextField(name, { name = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(biz, { biz = it }, label = { Text("Business / Shop Name") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item {
-                    DropdownSelector(
-                        "Category", cat.labelEn, CustomerCategory.entries.map { it.labelEn },
-                        { lbl -> cat = CustomerCategory.entries.firstOrNull { it.labelEn == lbl } ?: CustomerCategory.INDIVIDUAL }
-                    )
-                }
-                item { OutlinedTextField(phone, { phone = it }, label = { Text("Phone (+255...)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(wa, { wa = it }, label = { Text("WhatsApp (+255...)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                item { TanzaniaLocationPicker(region, district, { region = it }, { district = it }, strings.isSw) }
-                item { OutlinedTextField(street, { street = it }, label = { Text("Street Address") }, modifier = Modifier.fillMaxWidth()) }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(name, biz, phone, wa, region, district, street, cat) },
-                enabled = name.isNotBlank() && phone.length >= 9
-            ) { Text(strings.save) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } }
-    )
 }

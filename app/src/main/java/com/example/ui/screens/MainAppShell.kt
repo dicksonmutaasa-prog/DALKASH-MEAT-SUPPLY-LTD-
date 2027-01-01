@@ -415,8 +415,11 @@ fun MainAppShell(currentUserId: String) {
                             customersState = customersState,
                             paymentsState = paymentsState,
                             ordersState = ordersState,
+                            currentRole = role,
                             strings = strings,
                             onRegisterCustomer = vm::registerCustomer,
+                            onUpdateCustomer = vm::updateCustomer,
+                            onDeleteCustomer = vm::deleteCustomer,
                             onRecordPayment = vm::submitPayment,
                             onVerifyPayment = vm::verifyPayment
                         )
